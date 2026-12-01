@@ -26,11 +26,13 @@ pub const SPAM_CLASSIFIER_KEY: &[u8] = "STALWART_SPAM_CLASSIFIER_MODEL.lz4".as_b
 /// Community BearOS admin UI, stored in this repository. The server fetches
 /// this zip instead of `github.com/stalwartlabs/webui`.
 pub const BEAROS_WEBUI_URL: &str =
-    "https://raw.githubusercontent.com/luoxiprovo/bearmail/main/bearos-webui/webui.zip";
+    "https://raw.githubusercontent.com/bearos-si/bearmail/main/bearos-webui/webui.zip";
 
 /// Earlier standalone repository. A stored copy of this URL is fetched from
 /// [`BEAROS_WEBUI_URL`] instead.
 const RETIRED_BEAROS_WEBUI_PREFIX: &str = "luoxiprovo/bearos-webui";
+const RETIRED_BEARMAIL_WEBUI_URL: &str =
+    "https://raw.githubusercontent.com/luoxiprovo/bearmail/main/bearos-webui/webui.zip";
 
 /// The admin bundle published by Stalwart Labs. Any stored copy of this URL
 /// is fetched from [`BEAROS_WEBUI_URL`] instead.
@@ -50,10 +52,9 @@ pub fn download_url(url: &str) -> Result<&str, String> {
 }
 
 pub fn is_retired_bearos_webui_url(url: &str) -> bool {
-    url.trim()
-        .trim_end_matches('/')
-        .to_ascii_lowercase()
-        .contains(RETIRED_BEAROS_WEBUI_PREFIX)
+    let url = url.trim().trim_end_matches('/');
+    url.eq_ignore_ascii_case(RETIRED_BEARMAIL_WEBUI_URL)
+        || url.to_ascii_lowercase().contains(RETIRED_BEAROS_WEBUI_PREFIX)
 }
 
 pub fn is_stalwartlabs_webui_url(url: &str) -> bool {
@@ -128,10 +129,15 @@ pub async fn fetch_resource(
 
 #[cfg(test)]
 mod download_url_tests {
-    use super::{BEAROS_WEBUI_URL, STALWART_WEBUI_URL, download_url};
+    use super::{BEAROS_WEBUI_URL, RETIRED_BEARMAIL_WEBUI_URL, STALWART_WEBUI_URL, download_url};
 
     #[test]
     fn webui_download_uses_bearos() {
+        assert_eq!(download_url(BEAROS_WEBUI_URL).unwrap(), BEAROS_WEBUI_URL);
+        assert_eq!(
+            download_url(RETIRED_BEARMAIL_WEBUI_URL).unwrap(),
+            BEAROS_WEBUI_URL
+        );
         assert_eq!(download_url(STALWART_WEBUI_URL).unwrap(), BEAROS_WEBUI_URL);
         assert_eq!(
             download_url(

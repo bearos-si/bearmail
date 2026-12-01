@@ -13,7 +13,7 @@ MCP server for BearMail. Agents use typed tools; Stalwart JMAP remains the store
 On a host that already has BearMail:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh | sudo bash
 ```
 
 From this directory:

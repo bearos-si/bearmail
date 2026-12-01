@@ -6,7 +6,7 @@
 # IMAP/SMTP ports, mail data, or Stalwart caches.
 #
 # Intended for:
-#   curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/small-memory-optimize.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/small-memory-optimize.sh | sudo bash
 
 set -eu
 
@@ -47,11 +47,11 @@ Safe to run more than once.
 
 One-liner after install:
 
-  curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/small-memory-optimize.sh | sudo bash
+  curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/small-memory-optimize.sh | sudo bash
 
 Preview:
 
-  curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/small-memory-optimize.sh | sudo bash -s -- --dry-run
+  curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/small-memory-optimize.sh | sudo bash -s -- --dry-run
 
 Options:
   --dry-run    Print the plan without changing the system

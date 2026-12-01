@@ -16,7 +16,7 @@ sh -n "$UPGRADE_SH" || fail "upgrade.sh is not valid POSIX sh"
 
 help_out="$(sh "$UPGRADE_SH" --help)"
 printf '%s\n' "$help_out" | grep -q 'sudo bash' || fail "help does not show the curl | sudo bash invocation"
-printf '%s\n' "$help_out" | grep -q 'raw.githubusercontent.com/luoxiprovo/bearmail/main/upgrade.sh' || \
+printf '%s\n' "$help_out" | grep -q 'raw.githubusercontent.com/bearos-si/bearmail/main/upgrade.sh' || \
     fail "help does not show the curl one-liner"
 printf '%s\n' "$help_out" | grep -q -- '--dry-run' || fail "help does not document --dry-run"
 printf '%s\n' "$help_out" | grep -q 'Does not change configuration' || \
@@ -35,7 +35,7 @@ if sh "$UPGRADE_SH" --nope >/dev/null 2>&1; then
 fi
 
 dry_out="$(sh "$UPGRADE_SH" --dry-run)"
-printf '%s\n' "$dry_out" | grep -q 'raw.githubusercontent.com/luoxiprovo/bearmail/main/stalwart$' || \
+printf '%s\n' "$dry_out" | grep -q 'raw.githubusercontent.com/bearos-si/bearmail/main/stalwart$' || \
     fail "dry-run does not print the stalwart URL"
 printf '%s\n' "$dry_out" | grep -q 'bearmail-webui.tar.gz' || \
     fail "dry-run does not print the WebUI archive URL"
@@ -62,6 +62,19 @@ printf '%s\n' "$local_out" | grep -q "${REPO_ROOT}/stalwart$" || \
     fail "--local dry-run should use the checkout stalwart binary"
 printf '%s\n' "$local_out" | grep -q "${REPO_ROOT}/bearmail-webui.tar.gz" || \
     fail "--local dry-run should use the checkout WebUI archive"
+
+binary_fixture="$(mktemp)"
+trap 'unlink "$binary_fixture"' 0
+detect_bearos_url_fn="$(sed -n '/^detect_bearos_url() {$/,/^}$/p' "$UPGRADE_SH")"
+current_url='https://raw.githubusercontent.com/bearos-si/bearmail/main/bearos-webui/webui.zip'
+# The migration code can put the previous repository's URL first in the ELF.
+printf 'https://raw.githubusercontent.com/previous-owner/bearmail/main/bearos-webui/webui.zip\000%s\000' \
+    "$current_url" > "$binary_fixture"
+detected_url="$(sh -c "$detect_bearos_url_fn"'
+    detect_bearos_url "$1"
+    printf "%s\n" "$bearos_url"
+' sh "$binary_fixture")"
+[ "$detected_url" = "$current_url" ] || fail "BearOS download must prefer the organization repo"
 
 grep -q 'od -An -t x1 -j 18 -N 2' "$UPGRADE_SH" || \
     fail "x86-64 ELF check must read raw bytes (od -t x1), not host-endian x2"

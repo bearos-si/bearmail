@@ -5,11 +5,11 @@
 # Does not replace Stalwart, Caddy, DNS, or stored mail.
 #
 # Intended for:
-#   curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh | sudo bash
 
 set -eu
 
-BEARMAIL_REPO="${BEARMAIL_REPO:-luoxiprovo/bearmail}"
+BEARMAIL_REPO="${BEARMAIL_REPO:-bearos-si/bearmail}"
 BEARMAIL_REF="${BEARMAIL_REF:-main}"
 BEARMAIL_ARCHIVE_URL="${BEARMAIL_ARCHIVE_URL:-https://github.com/${BEARMAIL_REPO}/archive/refs/heads/${BEARMAIL_REF}.tar.gz}"
 WORK_DIR="${BEARMAIL_WORK_DIR:-/var/tmp/bearmail-mcp-install}"
@@ -45,11 +45,11 @@ mailbox passwords or tokens as flags.
 
 One-liner:
 
-  curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh | sudo bash
+  curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh | sudo bash
 
 Preview:
 
-  curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh | sh -s -- --dry-run
+  curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh | sh -s -- --dry-run
 
 After it finishes, create a dedicated mailbox in admin, issue an app
 password, and point Cursor or Claude at /opt/bearmail-mcp/dist/stdio.js.
@@ -442,7 +442,7 @@ if [ "$(uname -s)" != "Linux" ]; then
 fi
 if [ "$(id -u)" -ne 0 ]; then
     err "This installer must run as root. Use:
-  curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh | sudo bash"
+  curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh | sudo bash"
 fi
 command -v tar >/dev/null 2>&1 || err "tar is required."
 if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
@@ -466,7 +466,7 @@ if [ -n "$server_url" ]; then
 fi
 if [ "$install_service" = "true" ] && [ -z "$server_url" ]; then
     err "Could not detect the mail origin. Re-run with:
-  curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh | sudo bash -s -- --server-url https://mail.example.com"
+  curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh | sudo bash -s -- --server-url https://mail.example.com"
 fi
 
 mkdir -p "$WORK_DIR"

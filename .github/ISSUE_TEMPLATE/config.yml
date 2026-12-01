@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/luoxiprovo/bearmail/security/advisories/new
+    url: https://github.com/bearos-si/bearmail/security/advisories/new
     about: Report an exploitable bug in private on this repository. Do not open a public issue for it.

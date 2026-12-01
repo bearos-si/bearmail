@@ -10,8 +10,8 @@ On a Linux **x86-64** VM with systemd, from an SSH session. Have a
 name.com, Hostinger, or GoDaddy API token and a Brevo SMTP key ready.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/easy_install.sh | sh -s -- --dry-run
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/easy_install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/easy_install.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/easy_install.sh | sudo bash
 ```
 
 The installer prints the portal URL and the permanent administrator username
@@ -37,7 +37,7 @@ The MCP JSON block is in the [README](../README.md#give-an-agent-a-mailbox).
 Copy this prompt and send it to Hermes, Cursor, or Claude:
 
 ```
-Follow https://github.com/luoxiprovo/bearmail/blob/main/docs/AGENT_GUIDE.md as your BearMail skill. Ask me for anything that guide says you must not guess, then connect and call whoami.
+Follow https://github.com/bearos-si/bearmail/blob/main/docs/AGENT_GUIDE.md as your BearMail skill. Ask me for anything that guide says you must not guess, then connect and call whoami.
 ```
 
 The agent will ask for the mail origin (`https://mail.example.com`), the

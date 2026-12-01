@@ -46,7 +46,9 @@ Copy these four files from the BearMail revision you are pinning. Do not rename 
 | `bearmail-webui.tar.gz` | BearMail website archive |
 | `mcp_install.sh` | MCP sidecar installer |
 
-The BearOS admin UI is inside the engine. There is no separate BearOS archive to copy. The result reports `adminUi` as `bundled-with-engine`.
+Stalwart downloads the BearOS admin UI from `bearos-si/bearmail` at runtime.
+The staged bundle uses the four files above. The result reports `adminUi` as
+`bundled-with-engine`.
 
 The directory's basename must equal `release.id`. Example: release id `2026-11-01.1` lives in `/var/lib/bearportal/releases/2026-11-01.1/`.
 

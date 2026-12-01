@@ -11,11 +11,11 @@
 # a one-shot local admin, then removes the admin and restarts Stalwart.
 #
 # Intended for:
-#   curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/upgrade.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/upgrade.sh | sudo bash
 
 set -eu
 
-BEARMAIL_REPO="${BEARMAIL_REPO:-luoxiprovo/bearmail}"
+BEARMAIL_REPO="${BEARMAIL_REPO:-bearos-si/bearmail}"
 BEARMAIL_REF="${BEARMAIL_REF:-main}"
 BEARMAIL_DOWNLOAD_BASE="${BEARMAIL_DOWNLOAD_BASE:-https://raw.githubusercontent.com/${BEARMAIL_REPO}/${BEARMAIL_REF}}"
 WORK_DIR="${BEARMAIL_WORK_DIR:-/var/tmp/bearmail-upgrade}"
@@ -104,11 +104,11 @@ A Debian package upgrade otherwise starts Exim, and systemd then stops Stalwart.
 
 One-liner:
 
-  curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/upgrade.sh | sudo bash
+  curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/upgrade.sh | sudo bash
 
 Preview:
 
-  curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/upgrade.sh | sh -s -- --dry-run
+  curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/upgrade.sh | sh -s -- --dry-run
 
 Do not use install.sh for this: that wizard re-asks CORS, relay, and DNS.
 
@@ -297,7 +297,13 @@ wait_ready() {
 }
 
 detect_bearos_url() {
-    bearos_url=$(grep -a -o 'https://[[:alnum:]./_-]*bearos-webui/webui.zip' "$1" 2>/dev/null | sed -n '1p' || true)
+    # New binaries can also contain retired URLs for migrating existing installs.
+    _current_url="https://raw.githubusercontent.com/bearos-si/bearmail/main/bearos-webui/webui.zip"
+    if grep -aFq "$_current_url" "$1"; then
+        bearos_url="$_current_url"
+        return
+    fi
+    bearos_url=$(grep -a -o 'https://[[:alnum:]./_-]*bearos-webui/webui\.zip' "$1" 2>/dev/null | sed -n '1p' || true)
     if [ -z "$bearos_url" ]; then
         bearos_url="${BEARMAIL_DOWNLOAD_BASE}/bearos-webui/webui.zip"
     fi

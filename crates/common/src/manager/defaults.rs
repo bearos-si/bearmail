@@ -71,10 +71,9 @@ async fn insert_safe_defaults(bp: &mut Bootstrap) -> trc::Result<()> {
             .await?;
     }
 
-    // An existing server may still have the Stalwart Labs URL stored. Point
-    // that record at BearOS before the bundle is unpacked.
+    // Move stored URLs from previous repositories before unpacking applications.
     #[cfg(not(feature = "test_mode"))]
-    redirect_stalwartlabs_webui(bp).await?;
+    redirect_retired_webui(bp).await?;
 
     if is_bootstrap_mode {
         #[cfg(not(any(feature = "dev_mode", feature = "test_mode")))]
@@ -565,7 +564,7 @@ async fn insert_safe_defaults(bp: &mut Bootstrap) -> trc::Result<()> {
 }
 
 #[cfg(not(feature = "test_mode"))]
-async fn redirect_stalwartlabs_webui(bp: &mut Bootstrap) -> trc::Result<()> {
+async fn redirect_retired_webui(bp: &mut Bootstrap) -> trc::Result<()> {
     let stale: Vec<_> = bp
         .registry
         .list::<Application>()
@@ -594,15 +593,14 @@ async fn redirect_stalwartlabs_webui(bp: &mut Bootstrap) -> trc::Result<()> {
                 trc::event!(
                     Resource(trc::ResourceEvent::ApplicationUpdated),
                     Url = BEAROS_WEBUI_URL.to_string(),
-                    Details = "Replaced the Stalwart Labs admin UI with BearOS"
+                    Details = "Updated the BearOS admin UI source"
                 );
             }
             result => {
                 trc::event!(
                     Resource(trc::ResourceEvent::Error),
                     Url = BEAROS_WEBUI_URL.to_string(),
-                    Details =
-                        format!("Failed to replace the Stalwart Labs admin UI URL: {result:?}")
+                    Details = format!("Failed to update the BearOS admin UI source: {result:?}")
                 );
             }
         }

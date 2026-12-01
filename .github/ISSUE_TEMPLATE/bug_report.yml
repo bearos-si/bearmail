@@ -8,7 +8,7 @@ body:
       value: |
         File this on the BearMail repository. Include enough detail for someone else to reproduce it.
 
-        For an exploitable vulnerability, open a private [security advisory](https://github.com/luoxiprovo/bearmail/security/advisories/new) instead of a public issue.
+        For an exploitable vulnerability, open a private [security advisory](https://github.com/bearos-si/bearmail/security/advisories/new) instead of a public issue.
   - type: textarea
     id: what-happened
     attributes:

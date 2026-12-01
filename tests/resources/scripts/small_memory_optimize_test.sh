@@ -26,7 +26,7 @@ help_out="$(sh "$OPTIMIZE_SH" --help)"
 printf '%s\n' "$help_out" | grep -q -- '--dry-run' || fail "help does not document --dry-run"
 printf '%s\n' "$help_out" | grep -q '16 MB' || fail "help does not mention the RocksDB 16 MB buffer"
 printf '%s\n' "$help_out" | grep -q '2 GB swap' || fail "help does not mention 2 GB swap"
-printf '%s\n' "$help_out" | grep -q 'raw.githubusercontent.com/luoxiprovo/bearmail/main/small-memory-optimize.sh' || \
+printf '%s\n' "$help_out" | grep -q 'raw.githubusercontent.com/bearos-si/bearmail/main/small-memory-optimize.sh' || \
     fail "help does not show the curl one-liner"
 
 if sh "$OPTIMIZE_SH" --nope >/dev/null 2>&1; then

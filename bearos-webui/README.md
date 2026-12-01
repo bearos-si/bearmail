@@ -24,6 +24,6 @@ cd dist && zip -r ../webui.zip .
 
 Commit the rebuilt `webui.zip` in this directory. BearMail downloads it from this repository:
 
-`https://raw.githubusercontent.com/luoxiprovo/bearmail/main/bearos-webui/webui.zip`
+`https://raw.githubusercontent.com/bearos-si/bearmail/main/bearos-webui/webui.zip`
 
 The server unpacks that zip and serves it at `/admin` and `/account`.

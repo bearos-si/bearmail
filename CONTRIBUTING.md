@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for contributing to BearMail. Bugs, questions, and feature requests belong on this repository's [issue tracker](https://github.com/luoxiprovo/bearmail/issues).
+Thank you for contributing to BearMail. Bugs, questions, and feature requests belong on this repository's [issue tracker](https://github.com/bearos-si/bearmail/issues).
 
 ## Issues
 
@@ -10,7 +10,7 @@ Open an issue here for:
 - a question about configuration or expected behavior
 - a feature request
 
-Do not open a public issue for an exploitable vulnerability. Use a private [security advisory](https://github.com/luoxiprovo/bearmail/security/advisories/new) on this repository.
+Do not open a public issue for an exploitable vulnerability. Use a private [security advisory](https://github.com/bearos-si/bearmail/security/advisories/new) on this repository.
 
 ## What Contributions Are Accepted
 

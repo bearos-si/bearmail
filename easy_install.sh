@@ -5,12 +5,12 @@
 # Fixed choices use the recommended defaults. mcp_install.sh remains a
 # standalone script for a host that already has BearMail and only needs MCP.
 # Intended for:
-#   curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/easy_install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/easy_install.sh | sudo bash
 # Artifacts still come from GitHub unless BEARMAIL_DOWNLOAD_BASE is set.
 
 set -eu
 
-BEARMAIL_REPO="${BEARMAIL_REPO:-luoxiprovo/bearmail}"
+BEARMAIL_REPO="${BEARMAIL_REPO:-bearos-si/bearmail}"
 BEARMAIL_REF="${BEARMAIL_REF:-main}"
 BEARMAIL_DOWNLOAD_BASE="${BEARMAIL_DOWNLOAD_BASE:-https://raw.githubusercontent.com/${BEARMAIL_REPO}/${BEARMAIL_REF}}"
 WORK_DIR="${BEARMAIL_WORK_DIR:-/var/tmp/bearmail-install}"

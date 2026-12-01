@@ -35,7 +35,7 @@ Optional, not secret: `GET {mail origin}/.well-known/mcp.json` — discovery JSO
 A new `release_install.sh` run installs this sidecar after mail setup. On a host that already has BearMail, the owner runs:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh | sudo bash
 ```
 
 That puts HTTP MCP on `127.0.0.1:8082` and stdio at `/opt/bearmail-mcp/dist/stdio.js` **on the mail host**. If you run on a **different** machine, you still need a local stdio binary (or a tunneled/proxied HTTPS MCP URL). Copy `mcp/` from this repository, then `npm ci --legacy-peer-deps && npm run build`.

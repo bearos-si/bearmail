@@ -16,7 +16,7 @@ sh -n "$MCP_INSTALL_SH" || fail "mcp_install.sh is not valid POSIX sh"
 
 help_out="$(sh "$MCP_INSTALL_SH" --help)"
 printf '%s\n' "$help_out" | grep -q 'sudo bash' || fail "help does not show the curl | sudo bash invocation"
-printf '%s\n' "$help_out" | grep -q 'raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh' || \
+printf '%s\n' "$help_out" | grep -q 'raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh' || \
     fail "help does not show the curl one-liner"
 printf '%s\n' "$help_out" | grep -q -- '--dry-run' || fail "help does not document --dry-run"
 printf '%s\n' "$help_out" | grep -q 'mailbox passwords' || \

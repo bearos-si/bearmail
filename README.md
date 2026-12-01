@@ -7,8 +7,8 @@ BearMail is the website people open. BearOS is the admin UI. Agents use
 the same mailboxes through MCP. The mail engine is a customized
 [Stalwart](https://stalw.art).
 
-**Release:** [v0.1.0](https://github.com/luoxiprovo/bearmail/releases/tag/v0.1.0)
-— Linux x86-64 binary, web archive, checksums.
+**Version:** [0.1.0](VERSION) — the Linux x86-64 binary and web archives are
+published on this repository's `main` branch.
 **Agent handoff:** [docs/QUICKSTART.md](docs/QUICKSTART.md).
 **Limits:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
@@ -57,13 +57,13 @@ accounts.
 From an SSH session on the server:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/easy_install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/easy_install.sh | sudo bash
 ```
 
 Preview the download plan without changing the system:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/easy_install.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/easy_install.sh | sh -s -- --dry-run
 ```
 
 These choices are already made. The installer prints them and does not ask:
@@ -149,7 +149,7 @@ from GitHub. This leaves `config.json`, Caddy, DNS, the SMTP relay, and
 stored mail unchanged, and it does not ask setup questions:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/upgrade.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/upgrade.sh | sudo bash
 ```
 
 Preview with `sudo bash -s -- --dry-run`. Use `upgrade.sh` for this update.
@@ -161,7 +161,7 @@ Details: [Upgrade in place](docs/INSTALL.md#upgrade-in-place).
 A host that already has mail and still needs the sidecar:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/mcp_install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/mcp_install.sh | sudo bash
 ```
 
 If the mail origin cannot be detected, add
@@ -171,7 +171,7 @@ If the mail origin cannot be detected, add
 On a host with about 1 GB of RAM, after a successful install:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/small-memory-optimize.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/small-memory-optimize.sh | sudo bash
 ```
 
 Details: [Small-memory VMs](docs/INSTALL.md#small-memory-vms).
@@ -183,13 +183,13 @@ configuration, and logs stay in place. The script asks you to type
 `UNINSTALL` before it changes the host:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/uninstall.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/uninstall.sh | sudo bash
 ```
 
 Preview the detected paths without changing the host:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/uninstall.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/uninstall.sh | sh -s -- --dry-run
 ```
 
 DNS records and the MCP sidecar stay. To delete stored mail as well, see

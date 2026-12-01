@@ -26,7 +26,7 @@ The installer handles its Node.js runtime automatically.
 On a Linux x86-64 server with systemd, from an SSH terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/release_install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/release_install.sh | sudo bash
 ```
 
 After you host the same script on Vercel (or another HTTPS site), users can
@@ -48,7 +48,7 @@ including `bearmail-webui.tar.gz`, and runs `install.sh` with the
 recommended defaults already selected:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/easy_install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/easy_install.sh | sudo bash
 ```
 
 It asks for the BearMail portal URL, the public mail hostname, the primary
@@ -59,7 +59,7 @@ and API key, and the DNS provider, zone, and token. Preview with
 Preview the download plan without changing the system:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/release_install.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/release_install.sh | sh -s -- --dry-run
 ```
 
 ## Before you begin
@@ -568,7 +568,7 @@ does not change Caddy, DNS, ports, or stored mail. It also disables Google
 Cloud Ops Agent when present, and snapd when no user snaps are installed.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/small-memory-optimize.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/small-memory-optimize.sh | sudo bash
 ```
 
 Preview with `sudo bash -s -- --dry-run`. On a host that already has the repo
@@ -581,7 +581,7 @@ sidecar from GitHub without changing configuration, Caddy, DNS, CORS, the
 SMTP relay, or stored mail:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/luoxiprovo/bearmail/main/upgrade.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bearos-si/bearmail/main/upgrade.sh | sudo bash
 ```
 
 Preview with `sudo bash -s -- --dry-run`. The script is non-interactive. It

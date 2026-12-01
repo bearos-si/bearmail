@@ -1,6 +1,6 @@
 {
   "client_name": "BearOS",
-  "client_uri": "https://github.com/luoxiprovo/bearmail/tree/main/bearos-webui",
+  "client_uri": "https://github.com/bearos-si/bearmail/tree/main/bearos-webui",
   "logo_uri": "logo.svg",
   "redirect_uris": ["oauth/callback"],
   "post_logout_redirect_uris": ["login"],

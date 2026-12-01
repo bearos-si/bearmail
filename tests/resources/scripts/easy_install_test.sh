@@ -22,7 +22,7 @@ printf '%s\n' "$help_out" | grep -q 'mcp_install.sh' || fail "help does not keep
 printf '%s\n' "$help_out" | grep -q 'release_install.sh' || fail "help does not keep the full installer"
 
 dry_out="$(sh "$EASY_SH" --dry-run)"
-printf '%s\n' "$dry_out" | grep -q 'raw.githubusercontent.com/luoxiprovo/bearmail/main/install.sh' || \
+printf '%s\n' "$dry_out" | grep -q 'raw.githubusercontent.com/bearos-si/bearmail/main/install.sh' || \
     fail "dry-run does not print the install.sh URL"
 printf '%s\n' "$dry_out" | grep -q '/stalwart$' || fail "dry-run does not print the stalwart URL"
 printf '%s\n' "$dry_out" | grep -q 'bearmail-webui.tar.gz' || \

@@ -15,9 +15,10 @@ Stalwart mail engine. See [README.md](README.md) and [docs/INSTALL.md](docs/INST
 | Linux deployment | Root shell scripts handle setup, upgrades, Caddy, DNS, and SMTP relays. `bearmail-install` is the Python entry point for BearPortal. | The scripts run directly. `webui/install.sh` is distributed inside the portal archive. |
 | Edge tunnel | `edge/` is a separate Rust workspace for the edge tunnel. | Built and tested separately from the standard Linux mail stack. |
 
-The documented one-line commands default to files on GitHub `main`. CI does not
-regenerate the three tracked Linux artifacts. When a change needs to reach those
-install paths, rebuild and include the affected artifact with the source change.
+The documented one-line commands default to `bearos-si/bearmail` on GitHub
+`main`. CI does not regenerate the three tracked Linux artifacts. For changes
+that need to reach those install paths, include the rebuilt artifacts with the
+source change.
 
 ## Build and package
 
