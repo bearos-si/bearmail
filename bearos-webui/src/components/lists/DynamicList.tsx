@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -197,7 +197,7 @@ function DynamicListView({ viewName, schema, resolved, list }: DynamicListViewPr
   const viewFor = (name: string) => layoutViewFor(schema, viewToSection, name, viewName);
 
   return (
-    <div className="relative space-y-4">
+    <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{list.title}</h1>
@@ -288,12 +288,6 @@ function DynamicListView({ viewName, schema, resolved, list }: DynamicListViewPr
           onPrev={listState.prevPage}
           onNext={listState.nextPage}
         />
-      )}
-
-      {busy && items.length > 0 && (
-        <div className="absolute inset-0 flex items-center justify-center bg-background/50" aria-hidden>
-          <Loader2 className="h-6 w-6 animate-spin" />
-        </div>
       )}
 
       <ConfirmDialog

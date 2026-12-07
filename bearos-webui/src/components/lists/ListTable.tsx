@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Loader2 } from 'lucide-react';
 
 import { Checkbox } from '@/components/ui/checkbox';
 import type { Column, Field, Schema } from '@/types/schema';
@@ -64,7 +65,7 @@ export function ListTable({
   });
 
   return (
-    <div className="rounded-lg border bg-background shadow-sm">
+    <div className="relative isolate rounded-lg border bg-background shadow-sm">
       <div className="overflow-x-auto rounded-[calc(var(--radius-lg)-1px)]">
         <table className="w-full text-sm" aria-busy={busy || undefined}>
           <caption className="sr-only">{caption}</caption>
@@ -111,8 +112,12 @@ export function ListTable({
               rows.map(({ item, id }) => {
                 const label = rowLabel(item);
                 const href = rowHref(id);
+                // The transform anchors the stretched link in browsers that ignore relative positioning on rows.
                 return (
-                  <tr key={id} className="relative border-b transition-colors hover:bg-muted/50">
+                  <tr
+                    key={id}
+                    className="relative transform-[translate(0)] border-b transition-colors hover:bg-muted/50"
+                  >
                     {selection && (
                       <td className="relative z-10 px-3 py-2">
                         <Checkbox
@@ -166,6 +171,11 @@ export function ListTable({
           </tbody>
         </table>
       </div>
+      {busy && rows.length > 0 && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center rounded-[inherit] bg-background/50" aria-hidden>
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      )}
     </div>
   );
 }
