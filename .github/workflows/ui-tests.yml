@@ -1,0 +1,52 @@
+name: UI tests
+
+on:
+  pull_request:
+    paths:
+      - 'bearos-webui/**'
+      - 'bearmail-webui.tar.gz'
+      - 'webui/**'
+      - 'resources/schema/**'
+      - 'tests/ui/**'
+      - '.github/workflows/ui-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'bearos-webui/**'
+      - 'bearmail-webui.tar.gz'
+      - 'webui/**'
+      - 'resources/schema/**'
+      - 'tests/ui/**'
+      - '.github/workflows/ui-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6.0.1
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            bearos-webui/package-lock.json
+            webui/package-lock.json
+            tests/ui/package-lock.json
+      - run: npm ci --prefix bearos-webui
+      - run: npm ci --prefix webui
+      - run: npm ci --prefix tests/ui
+      - run: npm exec -- playwright install --with-deps chromium firefox webkit
+        working-directory: tests/ui
+      - run: npm run check --prefix tests/ui
+      - run: npm run test:artifacts --prefix tests/ui -- --project=chromium --grep @release
+      - uses: actions/upload-artifact@v7.0.1
+        if: failure()
+        with:
+          name: ui-test-report
+          path: tests/ui/playwright-report/
+          if-no-files-found: ignore

@@ -1,0 +1,14 @@
+{
+  "name": "bearmail-ui-tests",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "test": "playwright test",
+    "test:artifacts": "python3 test-artifacts.py",
+    "check": "npm --prefix ../../bearos-webui run typecheck && npm --prefix ../../bearos-webui run lint && npm --prefix ../../webui test && npm --prefix ../../bearos-webui run build && npm --prefix ../../webui run build && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

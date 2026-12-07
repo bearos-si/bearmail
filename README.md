@@ -211,6 +211,7 @@ relay, and DNS question. Local files (`install.sh`, `stalwart`,
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Mail engine, BearMail, MCP, SMTP and calendar invites |
 | [INSTALL.md](docs/INSTALL.md) | Full installer, source build, upgrade, uninstall |
 | [WEBUI_USER_GUIDE.md](docs/WEBUI_USER_GUIDE.md) | Human sign-in and send |
+| [UI tests](tests/ui/README.md) | Browser tests, shipped-archive checks, and staging acceptance |
 
 ## License
 
