@@ -112,7 +112,14 @@ export function DynamicForm({ viewName, objectId }: DynamicFormProps) {
   const tenantValue = state.data[TENANT_PROPERTY];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <form
+      className="mx-auto max-w-4xl space-y-6"
+      autoComplete="off"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!readOnly) void model.save();
+      }}
+    >
       {header}
 
       {errorText && (
@@ -161,8 +168,7 @@ export function DynamicForm({ viewName, objectId }: DynamicFormProps) {
           </Button>
           {!readOnly && (
             <Button
-              type="button"
-              onClick={() => void model.save()}
+              type="submit"
               disabled={saving || model.checkingDirectory || (!isCreate && !isDirty)}
             >
               {saving ? (
@@ -197,7 +203,7 @@ export function DynamicForm({ viewName, objectId }: DynamicFormProps) {
         labels={formFieldLabels(model.parentForm, model.variantForm)}
         onContinue={model.continueAfterCreate}
       />
-    </div>
+    </form>
   );
 }
 

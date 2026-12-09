@@ -31,7 +31,21 @@ async function blankUserForm(page) {
     await expect(page).toHaveURL(/\/x:Account\/User\/new$/);
     await expect(page.getByRole('heading', { name: 'Create user' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Username', exact: true })).toHaveValue('');
-    await expect(page.locator('main input[type="password"]')).toHaveValue('');
+    const password = page.getByLabel(/^Password\*?$/);
+    const confirmation = page.getByLabel('Confirm password', { exact: true });
+    for (const input of [password, confirmation]) {
+        await expect(input).toHaveValue('');
+        await expect(input).toHaveAttribute('autocomplete', 'new-password');
+    }
+    await page.getByRole('button', { name: 'Show value', exact: true }).click();
+    await expect(password).toHaveValue('');
+    await page.getByRole('button', { name: 'Hide value', exact: true }).click();
+}
+
+async function expectPasswordMismatch(save, confirmation) {
+    await save.click();
+    await expect(confirmation).toHaveAccessibleDescription('The passwords do not match.');
+    await expect(confirmation).toBeFocused();
 }
 
 test('Create User receives the click when row positioning is unavailable @mobile @release', async ({
@@ -79,7 +93,7 @@ test('Create User also works during an in-flight list refresh @release', async (
     }
 });
 
-test('user creation validates the form and edits and deletes the new record', async ({ page, server }) => {
+test('user creation validates the form and edits and deletes the new record @release', async ({ page, server }) => {
     await openAccounts(page);
     await page.getByRole('button', { name: 'Create user' }).click();
     await blankUserForm(page);
@@ -88,10 +102,15 @@ test('user creation validates the form and edits and deletes the new record', as
     expect(server.calls.some(({ name }) => name === 'x:Account/set')).toBe(false);
 
     await page.getByRole('textbox', { name: 'Username', exact: true }).fill('new-user');
-    await page.locator('main input[type="password"]').fill('new-password-fixture');
+    await page.getByLabel(/^Password\*?$/).fill('new-password-fixture');
     await page.getByRole('textbox', { name: /^Full Name/ }).fill('New account');
     await page.getByRole('button', { name: 'Choose Domain' }).click();
     await page.getByRole('option', { name: 'example.test' }).click();
+    const confirmation = page.getByLabel('Confirm password', { exact: true });
+    const create = page.getByRole('button', { name: 'Create', exact: true });
+    await expectPasswordMismatch(create, confirmation);
+    expect(server.calls.some(({ name }) => name === 'x:Account/set')).toBe(false);
+    await confirmation.fill('new-password-fixture');
 
     server.controls.createError = {
         type: 'invalidProperties',
@@ -130,6 +149,73 @@ test('user creation validates the form and edits and deletes the new record', as
     expect(
         server.calls.filter(({ name, args }) => name === 'x:Account/set' && args.destroy).at(-1).args.destroy,
     ).toEqual(['A3']);
+});
+
+test('administrators must confirm a replacement user password @release', async ({ page, server }) => {
+    await openAccounts(page);
+    await openAccount(page, admin.emailAddress);
+    const password = page.getByLabel(/^Password\*?$/);
+    const confirmation = page.getByLabel('Confirm password', { exact: true });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await expect(password).toHaveValue('');
+    await password.fill('replacement-admin-password');
+    await confirmation.fill('a-different-password');
+    await expectPasswordMismatch(save, confirmation);
+    expect(server.calls.some(({ name }) => name === 'x:Account/set')).toBe(false);
+
+    await confirmation.fill('replacement-admin-password');
+    await save.click();
+    await expect(page).toHaveURL(/\/User$/);
+    expect(server.calls.find(({ name }) => name === 'x:Account/set').args.update).toEqual({
+        [admin.id]: { 'credentials/0/secret': 'replacement-admin-password' },
+    });
+});
+
+test('account password settings require confirmation and clear it after saving @release', async ({ page, server }) => {
+    await page.goto(`${adminOrigin}/account/Account/x:AccountPassword/singleton`);
+    const current = page.getByLabel(/^Current Password/);
+    const password = page.getByLabel(/^New Password/);
+    const confirmation = page.getByLabel('Confirm password', { exact: true });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await current.fill('old-admin-password');
+    await password.fill('replacement-admin-password');
+    await confirmation.fill('a-different-password');
+    await expectPasswordMismatch(save, confirmation);
+    expect(server.calls.some(({ name }) => name === 'x:AccountPassword/set')).toBe(false);
+
+    await confirmation.fill('replacement-admin-password');
+    await save.click();
+    await expect(page.getByText('Saved successfully')).toBeVisible();
+    expect(server.calls.find(({ name }) => name === 'x:AccountPassword/set').args.update).toEqual({
+        singleton: { currentSecret: 'old-admin-password', secret: 'replacement-admin-password' },
+    });
+    for (const input of [current, password, confirmation]) await expect(input).toHaveValue('');
+});
+
+test('an HTTP authentication challenge after a password change uses BearOS sign-in @release', async ({ page, server }) => {
+    await page.addInitScript(() => {
+        const fetchFromBrowser = window.fetch;
+        window.fetch = (input, init) => {
+            const request = new Request(input, init);
+            if (new URL(request.url).pathname === '/jmap') window.jmapCredentials = request.credentials;
+            return fetchFromBrowser(input, init);
+        };
+    });
+    await page.route(`${adminOrigin}/jmap`, async (route) => {
+        if (!server.calls.some(({ name }) => name === 'x:AccountPassword/set')) return route.fallback();
+        return route.fulfill({ status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Stalwart Server"' } });
+    });
+
+    await page.goto(`${adminOrigin}/admin/Account/x:AccountPassword/singleton`);
+    await page.getByLabel(/^Current Password/).fill('old-admin-password');
+    await page.getByLabel(/^New Password/).fill('replacement-admin-password');
+    await page.getByLabel('Confirm password', { exact: true }).fill('replacement-admin-password');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/admin\/login$/);
+    await expect(page.getByText('Your session has expired. Please sign in again.')).toBeVisible();
+    expect(await page.evaluate(() => window.jmapCredentials)).toBe('omit');
+    expect(server.calls.filter(({ name }) => name === 'x:AccountPassword/set')).toHaveLength(1);
 });
 
 test('a dirty account editor lets the user keep or discard changes', async ({ page, server }) => {

@@ -21,6 +21,7 @@ import {
   type ResolvedView,
 } from '@/lib/schemaResolver';
 import { coerceLabel } from '@/lib/objectOptions';
+import { SECRET_MASK } from '@/lib/jmapUtils';
 import { layoutViewFor } from '@/lib/layout';
 import { switchVariantValues } from '@/lib/embeddedSchema';
 import { errorMessage, friendlySetError, validationErrorMessage } from '@/lib/jmapErrors';
@@ -54,6 +55,11 @@ const DIRECTORY_PROPERTIES = ['directoryId'];
 
 function createDefaults(schema: Schema, view: ResolvedView, variant: string | undefined): FieldValues {
   const data = buildCreateDefaults(schema, view.object, view.resolvedSchema, variant, view.list?.filtersStatic);
+  if (view.object.objectName === 'x:Account' && variant === 'User') {
+    delete data.name;
+    delete data.secret;
+    delete data.credentials;
+  }
   if (variant) data[VARIANT_FIELD] = variant;
   return data;
 }
@@ -286,7 +292,16 @@ export function useDynamicForm(viewName: string, objectId: string | null) {
       const result = await setMutation.mutateAsync({ update: { [updateId]: payload }, blobs });
       if (result.updated && updateId in result.updated) {
         toast({ title: t('form.savedSuccess', 'Saved successfully'), variant: 'success' });
-        dispatch({ type: 'commit' });
+        if (objectName === 'x:AccountPassword') {
+          dispatch({
+            type: 'load',
+            data: { ...state.data, secret: SECRET_MASK, currentSecret: null },
+            variant: state.variant,
+            source: state.source,
+          });
+        } else {
+          dispatch({ type: 'commit' });
+        }
         if (!isSingleton) leaveToList();
       } else if (result.notUpdated?.[updateId]) {
         applySetError(result.notUpdated[updateId]);

@@ -9,14 +9,18 @@ import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff } from 'lucide-react';
 import { useResetOnChange } from '@/hooks/useBufferedValue';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { SECRET_MASK } from '@/lib/jmapUtils';
 import { cn } from '@/lib/utils';
+import { useFormContext } from '@/components/forms/formContext';
 import { BufferedInput, BufferedTextarea } from '@/components/forms/widgets/BufferedInputs';
 import { formatPlaceholder, inputTypeFor } from '@/components/forms/widgets/placeholders';
 import type { WidgetProps } from '@/components/forms/widgets/types';
 import type { FieldTypeString } from '@/types/schema';
+
+const managerIgnore = { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true };
 
 function stringCommitter({ type, onChange }: WidgetProps<FieldTypeString>) {
   return (v: string) => onChange(type.nullable && v === '' ? null : v);
@@ -27,11 +31,15 @@ function stringValue(value: unknown): string {
 }
 
 export function TextWidget(props: WidgetProps<FieldTypeString>) {
+  const { schema, mode } = useFormContext();
   const { type, formField, value, readOnly, control } = props;
+  const newUsername = mode === 'create' && schema.fields['x:UserAccount']?.properties.name === props.field;
   const commit = stringCommitter(props);
   return (
     <BufferedInput
       {...control}
+      {...(newUsername ? managerIgnore : {})}
+      autoComplete={newUsername ? 'off' : undefined}
       type={inputTypeFor(type.format)}
       value={stringValue(value)}
       onCommit={commit}
@@ -106,21 +114,38 @@ export function ColorWidget(props: WidgetProps<FieldTypeString>) {
 
 export function SecretWidget(props: WidgetProps<FieldTypeString>) {
   const { t } = useTranslation();
-  const { type, formField, value, readOnly, control } = props;
+  const { schema, mode, baseline } = useFormContext();
+  const { type, field, formField, value, readOnly, control } = props;
   const commitValue = stringCommitter(props);
   const strValue = stringValue(value);
   const multiline = type.format === 'secretText';
+  const accountPassword = schema.fields['x:AccountPassword']?.properties;
+  const credentialPassword = field === schema.fields['x:PasswordCredential']?.properties.secret;
+  const newPassword = field === accountPassword?.secret || credentialPassword;
+  const currentPassword = field === accountPassword?.currentSecret;
 
   const [visible, setVisible] = useState(false);
   const [localValue, setLocalValue] = useState(() => (strValue === SECRET_MASK ? '' : strValue));
   const [isMasked, setIsMasked] = useState(() => strValue === SECRET_MASK);
+  const [confirmation, setConfirmation] = useState('');
+  const [showConfirmationError, setShowConfirmationError] = useState(false);
+  const [initialValue, setInitialValue] = useState(strValue);
 
   useResetOnChange(strValue, () => {
     setLocalValue(strValue === SECRET_MASK ? '' : strValue);
     setIsMasked(strValue === SECRET_MASK);
   });
+  useResetOnChange(baseline, () => {
+    setInitialValue(strValue);
+    setConfirmation('');
+    setShowConfirmationError(false);
+  });
 
   const handleLocalChange = (v: string) => {
+    if (newPassword || currentPassword) {
+      commitValue(newPassword && v === '' && initialValue === SECRET_MASK ? SECRET_MASK : v);
+      return;
+    }
     setLocalValue(v);
     setIsMasked(false);
   };
@@ -132,7 +157,9 @@ export function SecretWidget(props: WidgetProps<FieldTypeString>) {
 
   const displayValue = isMasked && !visible ? '' : localValue;
   const placeholder = isMasked ? SECRET_MASK : formField.placeholder;
-  const managerIgnore = { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true };
+  const confirmationId = `${control.id}-confirmation`;
+  const confirmationError = displayValue === confirmation ? '' : t('field.passwordsDoNotMatch', 'The passwords do not match.');
+  const invalidConfirmation = showConfirmationError && !!confirmationError;
 
   const toggle = (
     <Button
@@ -173,25 +200,56 @@ export function SecretWidget(props: WidgetProps<FieldTypeString>) {
   }
 
   return (
-    <div className="flex items-center gap-1">
-      <Input
-        {...control}
-        {...managerIgnore}
-        type={visible ? 'text' : 'password'}
-        value={displayValue}
-        onChange={(e) => handleLocalChange(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-        }}
-        disabled={readOnly}
-        placeholder={placeholder}
-        minLength={type.minLength}
-        maxLength={type.maxLength}
-        autoComplete="off"
-        className="flex-1"
-      />
-      {toggle}
+    <div className="space-y-3">
+      <div className="flex items-center gap-1">
+        <Input
+          {...control}
+          {...managerIgnore}
+          type={visible ? 'text' : 'password'}
+          value={displayValue}
+          onChange={(e) => handleLocalChange(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit();
+          }}
+          disabled={readOnly}
+          placeholder={placeholder}
+          required={mode === 'edit' && credentialPassword && !isMasked}
+          minLength={type.minLength}
+          maxLength={type.maxLength}
+          autoComplete={newPassword ? 'new-password' : 'off'}
+          className="flex-1"
+        />
+        {toggle}
+      </div>
+      {newPassword && !readOnly && (
+        <div className="space-y-1.5">
+          <Label htmlFor={confirmationId}>{t('field.confirmPassword', 'Confirm password')}</Label>
+          <Input
+            {...managerIgnore}
+            id={confirmationId}
+            type="password"
+            autoComplete="new-password"
+            value={confirmation}
+            onChange={(event) => setConfirmation(event.target.value)}
+            aria-invalid={invalidConfirmation || undefined}
+            aria-describedby={invalidConfirmation ? `${confirmationId}-error` : undefined}
+            onInvalid={(event) => {
+              event.preventDefault();
+              setShowConfirmationError(true);
+              event.currentTarget.focus();
+            }}
+            ref={(input) => {
+              input?.setCustomValidity(confirmationError);
+            }}
+          />
+          {invalidConfirmation && (
+            <p id={`${confirmationId}-error`} className="text-xs text-destructive" role="alert">
+              {confirmationError}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

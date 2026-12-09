@@ -34,6 +34,7 @@ async function performRefresh(): Promise<void> {
   try {
     response = await fetch(tokenEndpoint, {
       method: 'POST',
+      credentials: 'omit',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'refresh_token',
@@ -97,7 +98,13 @@ async function send(
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
   try {
-    const response = await fetch(`${getApiBaseUrl()}${path}`, { ...options, headers, redirect: 'follow' });
+    // Let BearOS handle expired sessions without a browser HTTP authentication prompt.
+    const response = await fetch(`${getApiBaseUrl()}${path}`, {
+      ...options,
+      headers,
+      credentials: 'omit',
+      redirect: 'follow',
+    });
     return { response, token: accessToken };
   } catch (err) {
     if (isAbortError(err)) throw err;

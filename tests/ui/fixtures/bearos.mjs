@@ -13,6 +13,8 @@ export const admin = {
     domainId: 'D1',
     emailAddress: 'admin@example.test',
     description: 'Test administrator',
+    locale: 'en_US',
+    credentials: { 0: { '@type': 'Password', secret: '****' } },
 };
 const user = {
     id: 'A2',
@@ -75,6 +77,9 @@ export async function mockBearOS(
                 else if (object === 'x:Domain') rows = [domain];
                 else if (object === 'x:Authentication') rows = [{ id: 'singleton', directoryId: null }];
                 else if (object === 'x:AccountSettings') rows = [settings];
+                else if (object === 'x:AccountPassword') {
+                    rows = [{ id: 'singleton', secret: '****', currentSecret: null, otpAuth: null }];
+                }
                 else if (objectType.type === 'singleton') rows = [{ id: 'singleton' }];
 
                 if (action === 'query') {
@@ -110,6 +115,7 @@ export async function mockBearOS(
                     Object.assign(settings, args.update?.singleton);
                     return { accountId, updated: { singleton: null } };
                 }
+                if (method === 'x:AccountPassword/set') return { accountId, updated: { singleton: null } };
                 if (method !== 'x:Account/set') return;
                 const created = {};
                 const updated = {};
@@ -121,7 +127,10 @@ export async function mockBearOS(
                         continue;
                     }
                     const id = `A${nextId++}`;
-                    accountRows.set(id, { ...input, id, emailAddress: `${input.name}@${domain.name}` });
+                    const credentials = Object.fromEntries(
+                        Object.entries(input.credentials ?? {}).map(([key, value]) => [key, { ...value, secret: '****' }]),
+                    );
+                    accountRows.set(id, { ...input, credentials, id, emailAddress: `${input.name}@${domain.name}` });
                     created[key] = { id };
                 }
                 for (const [id, patch] of Object.entries(args.update ?? {})) {
