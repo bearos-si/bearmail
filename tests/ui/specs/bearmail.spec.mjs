@@ -85,7 +85,9 @@ test.describe('mail browsing with multiple pages', () => {
         await expect
             .poll(() => operations(server, 'Email/set').at(-1)?.update?.report?.['keywords/$seen'])
             .toBe(true);
-        await page.getByRole('main').getByRole('button', { name: 'Clear', exact: true }).click();
+        await expect(page.getByRole('toolbar', { name: 'Selected messages' })).toHaveCount(0);
+        await page.locator('.search-box').getByRole('button', { name: 'Clear', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible();
         await page.getByRole('button', { name: 'New folder' }).click();
         await page.getByPlaceholder('Folder name').fill('Roadmap');
         await page.getByRole('button', { name: 'Add', exact: true }).click();
