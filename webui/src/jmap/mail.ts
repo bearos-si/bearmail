@@ -269,8 +269,11 @@ export async function patchEmails(client: JmapClient, ids: string[], patch: Reco
   if (failed) throw new JmapError(String(result.notUpdated?.[failed]?.description ?? "The messages could not be updated."), String(result.notUpdated?.[failed]?.type ?? "notUpdated"));
 }
 
-export function downloadableAttachments(email: Pick<Email, "attachments">): EmailBodyPart[] {
-  return (email.attachments ?? []).filter((part) => Boolean(part.blobId));
+type StoredAttachment = EmailBodyPart & { blobId: string };
+export type DraftAttachment = File | StoredAttachment;
+
+export function downloadableAttachments(email: Pick<Email, "attachments">): StoredAttachment[] {
+  return (email.attachments ?? []).filter((part): part is StoredAttachment => Boolean(part.blobId));
 }
 
 export async function downloadEmailPart(client: JmapClient, part: EmailBodyPart): Promise<Blob> {
@@ -543,7 +546,7 @@ export async function saveDraft(
   identity: Identity,
   draftMailboxId: string,
   previousDraftId?: string,
-  attachments: File[] = [],
+  attachments: DraftAttachment[] = [],
 ): Promise<string> {
   const id = attachments.length
     ? await createAttachedDraft(client, input, identity, draftMailboxId, attachments)
@@ -611,7 +614,7 @@ async function createAttachedDraft(
   input: DraftInput,
   identity: Identity,
   draftMailboxId: string,
-  attachments: File[],
+  attachments: DraftAttachment[],
 ): Promise<string> {
   let caches = draftBlobCaches.get(client);
   if (!caches) {
@@ -620,7 +623,7 @@ async function createAttachedDraft(
   }
   const { files, data } = caches;
   const htmlSource = draftHtmlSource(input);
-  const { html, images } = extractInlineImages(htmlSource);
+  const { html, images, referencedContentIds } = extractInlineImages(htmlSource);
   const plain = htmlSource ? input.body.trim() || htmlToPlainText(htmlSource) : input.body;
   const text = plain.replace(/\r?\n/g, "\r\n");
   const fromName = cleanHeader(identity.name);
@@ -646,22 +649,32 @@ async function createAttachedDraft(
     if (html) {
       const htmlPart = await bodyPart("html", html, "text/html");
       body = { type: "multipart/alternative", subParts: [textPart, htmlPart] };
-      if (images.length) {
-        const relatedParts = [body];
-        for (const image of images) {
-          const type = image.type || "application/octet-stream";
-          const blobId = await cachedDraftBlob(client, data, image.dataUrl, () => new Blob([new Uint8Array(image.bytes)], { type }), invalidate);
-          relatedParts.push({ blobId, type, name: cleanHeader(image.name), disposition: "inline", cid: image.cid });
-        }
-        body = { type: "multipart/related", subParts: relatedParts };
-      }
     }
 
-    const subParts = [body];
-    for (const file of attachments) {
-      const blobId = await cachedDraftBlob(client, files, file, () => file, invalidate);
-      subParts.push({ blobId, type: file.type || "application/octet-stream", name: cleanHeader(file.name) || "attachment", disposition: "attachment" });
+    const relatedParts: DraftPart[] = [];
+    for (const image of images) {
+      const type = image.type || "application/octet-stream";
+      const blobId = await cachedDraftBlob(client, data, image.dataUrl, () => new Blob([new Uint8Array(image.bytes)], { type }), invalidate);
+      relatedParts.push({ blobId, type, name: cleanHeader(image.name), disposition: "inline", cid: image.cid });
     }
+    const fileParts: DraftPart[] = [];
+    for (const attachment of attachments) {
+      const type = attachment.type || "application/octet-stream";
+      const name = cleanHeader(attachment.name ?? "") || "attachment";
+      if ("blobId" in attachment) {
+        const { blobId, cid, charset } = attachment;
+        if (cid && referencedContentIds.has(cid)) {
+          relatedParts.push({ blobId, type, name, charset, disposition: "inline", cid });
+        } else {
+          fileParts.push({ blobId, type, name, charset, disposition: "attachment" });
+        }
+      } else {
+        const blobId = await cachedDraftBlob(client, files, attachment, () => attachment, invalidate);
+        fileParts.push({ blobId, type, name, disposition: "attachment" });
+      }
+    }
+    if (relatedParts.length) body = { type: "multipart/related", subParts: [body, ...relatedParts] };
+    const bodyStructure = fileParts.length ? { type: "multipart/mixed", subParts: [body, ...fileParts] } : body;
 
     const result = await client.call<SetResult<{ id: string }>>(CAPABILITIES.mail, "Email/set", {
       accountId: client.mailAccountId,
@@ -674,7 +687,7 @@ async function createAttachedDraft(
           ...(cc.length ? { cc } : {}),
           ...(bcc.length ? { bcc } : {}),
           subject: cleanHeader(input.subject),
-          bodyStructure: { type: "multipart/mixed", subParts },
+          bodyStructure,
           ...(Object.keys(bodyValues).length ? { bodyValues } : {}),
         },
       },
@@ -682,7 +695,7 @@ async function createAttachedDraft(
     const id = result.created?.draft?.id;
     if (id) return id;
     const failure = result.notCreated?.draft;
-    if (failure?.type === "blobNotFound") {
+    if (failure?.type === "blobNotFound" && invalidate.length) {
       for (const drop of invalidate) drop();
       if (attempt === 0) continue;
     }

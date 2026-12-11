@@ -17,6 +17,13 @@ describe("rich text helpers", () => {
     expect(extracted.images[0]?.bytes.length).toBeGreaterThan(0);
   });
 
+  it("keeps generated image IDs distinct from existing references", () => {
+    const extracted = extractInlineImages('<img src="data:image/png;base64,QQ=="><img src="cid:img1%40bearmail">');
+    expect(extracted.referencedContentIds.has("img1@bearmail")).toBe(true);
+    expect(extracted.images[0]?.cid).toBe("img2@bearmail");
+    expect(extracted.html).toContain('src="cid:img1%40bearmail"');
+  });
+
   it("detects HTML bodies", () => {
     expect(looksLikeHtml("<p>Hi</p>")).toBe(true);
     expect(looksLikeHtml("Just text")).toBe(false);

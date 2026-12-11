@@ -191,6 +191,42 @@ test('reuses a reply attachment across autosaves and sends the message to Sent @
     await expect(page.getByText(`Re: ${report}`, { exact: true })).toBeVisible();
 });
 
+test('forwards the selected original attachments after reopening the draft @release', async ({ page, server }) => {
+    await openInbox(page, server);
+    await page.getByText(report, { exact: true }).click();
+    await page.getByRole('button', { name: 'Forward', exact: true }).first().click();
+    await expect(page.getByRole('textbox', { name: 'Subject' })).toHaveValue(`Fwd: ${report}`);
+    await expect(page.getByLabel('Message body')).toContainText('Report summary');
+
+    const reportFile = { blobId: 'report-file', name: 'report.txt', type: 'text/plain', disposition: 'attachment' };
+    const notesFile = { ...reportFile, blobId: 'notes-file', name: 'notes.txt' };
+    const indexFile = { ...reportFile, blobId: 'index-file', name: 'index.txt' };
+    const draftFiles = () => operations(server, 'Email/set')
+        .findLast(({ create }) => create?.draft)?.create.draft.bodyStructure.subParts.slice(1);
+    const actions = page.getByRole('toolbar', { name: 'Compose actions' });
+    const saved = page.getByText('Saved to Drafts', { exact: true });
+    await actions.getByRole('button', { name: 'Save draft' }).click();
+    await expect.poll(draftFiles).toEqual([reportFile, notesFile, indexFile]);
+    await expect(saved).toBeVisible();
+
+    await page.getByRole('button', { name: 'Remove notes.txt', exact: true }).click();
+    await expect.poll(draftFiles).toEqual([reportFile, indexFile]);
+    await expect(saved).toBeVisible();
+    await page.getByRole('link', { name: 'Compose', exact: true }).first().click();
+    await expect(page.getByRole('textbox', { name: 'Subject' })).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Remove report.txt', exact: true })).toHaveCount(0);
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Remove report.txt', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove index.txt', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove notes.txt', exact: true })).toHaveCount(0);
+
+    await page.getByLabel('To', { exact: true }).fill('recipient@example.test');
+    await actions.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('Message sent', { exact: true })).toBeVisible();
+    expect(draftFiles()).toEqual([reportFile, indexFile]);
+    expect(server.uploads).toEqual([]);
+});
+
 test('responds to an email invitation and sees the accepted event in Calendar @mobile @release', async ({
     page,
     server,

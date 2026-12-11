@@ -53,14 +53,27 @@ export function dataUrlToBytes(dataUrl: string): { type: string; bytes: Uint8Arr
   return { type: match[1], bytes };
 }
 
-export function extractInlineImages(html: string): { html: string; images: InlineImage[] } {
+export function extractInlineImages(html: string): { html: string; images: InlineImage[]; referencedContentIds: Set<string> } {
   const document_ = new DOMParser().parseFromString(html || "", "text/html");
+  const nodes = document_.querySelectorAll("img");
+  const referencedContentIds = new Set<string>();
+  for (const image of nodes) {
+    const src = image.getAttribute("src") ?? "";
+    if (!/^cid:/i.test(src)) continue;
+    const cid = src.slice(4);
+    try { referencedContentIds.add(decodeURIComponent(cid)); } catch { referencedContentIds.add(cid); }
+  }
+
   const images: InlineImage[] = [];
-  document_.querySelectorAll("img").forEach((image, index) => {
+  const usedContentIds = new Set(referencedContentIds);
+  nodes.forEach((image, index) => {
     const src = image.getAttribute("src") ?? "";
     const parsed = dataUrlToBytes(src);
     if (!parsed) return;
-    const cid = `img${index + 1}@bearmail`;
+    let imageNumber = index + 1;
+    let cid = `img${imageNumber}@bearmail`;
+    while (usedContentIds.has(cid)) cid = `img${++imageNumber}@bearmail`;
+    usedContentIds.add(cid);
     const subtype = parsed.type.split("/")[1] || "jpeg";
     images.push({
       cid,
@@ -71,7 +84,7 @@ export function extractInlineImages(html: string): { html: string; images: Inlin
     });
     image.setAttribute("src", `cid:${cid}`);
   });
-  return { html: document_.body.innerHTML, images };
+  return { html: document_.body.innerHTML, images, referencedContentIds };
 }
 
 export async function fileToCompressedDataUrl(file: File, maxWidth = 240, quality = 0.62): Promise<string> {

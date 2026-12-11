@@ -4,9 +4,9 @@ import { RecipientField } from "../components/RecipientField";
 import { RichTextEditor, type RichTextEditorHandle } from "../components/RichTextEditor";
 import { useApp } from "../app-context";
 import {
-  composeDraftBody, composeDraftHtml, destroyEmail, draftBodyFromEmail, forwardedMessage, forwardedMessageHtml,
+  composeDraftBody, composeDraftHtml, destroyEmail, downloadableAttachments, draftBodyFromEmail, forwardedMessage, forwardedMessageHtml,
   forwardSubject, getEmail, identitySignatureHtml, identitySignatureText, listSenderAddresses, mergeSenderAddresses,
-  replyQuote, replyQuoteHtml, replySubject, saveDraft, sendDraft, type SenderAddress,
+  replyQuote, replyQuoteHtml, replySubject, saveDraft, sendDraft, type DraftAttachment, type SenderAddress,
 } from "../jmap/mail";
 import { fileToCompressedDataUrl, htmlToPlainText } from "../richtext";
 import type { DraftInput, Email, Mailbox } from "../types";
@@ -63,10 +63,13 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
     body: seededBody,
     htmlBody: seededHtml,
   }));
-  const [attachments, setAttachments] = useState<File[]>([]);
+  const [attachments, setAttachments] = useState<DraftAttachment[]>(() =>
+    forward && !routeDraftId ? downloadableAttachments(forward) : [],
+  );
   const [draftId, setDraftId] = useState(routeDraftId);
   const [saveState, setSaveState] = useState<"unsaved" | "saving" | "saved" | "error">("unsaved");
   const [sending, setSending] = useState(false);
+  const mounted = useRef(false);
   const loadedDraft = useRef(false);
   const draftIdRef = useRef(routeDraftId || undefined);
   const hydrated = useRef(!routeDraftId);
@@ -76,6 +79,11 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
   const attachInput = useRef<HTMLInputElement>(null);
   const pictureInput = useRef<HTMLInputElement>(null);
   const editorRef = useRef<RichTextEditorHandle>(null);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     if (routeDraftId || loadedDraft.current) return;
@@ -96,9 +104,11 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
         body: loaded.body,
         htmlBody: loaded.htmlBody,
       };
-      snapshot.current = draftFingerprint(next, []);
+      const storedAttachments = downloadableAttachments(email);
+      snapshot.current = draftFingerprint(next, storedAttachments);
       hydrated.current = true;
       setInput(next);
+      setAttachments((current) => [...storedAttachments, ...current]);
       setSaveState("saved");
     }).catch((error) => notify(error instanceof Error ? error.message : "Draft could not be opened.", "error"));
   }, [client, notify, routeDraftId]);
@@ -116,7 +126,7 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
         draftIdRef.current = id;
         setDraftId(id);
         setSaveState("saved");
-        if (id !== routeDraftId) navigate(`/mail/compose/${encodeURIComponent(id)}`, { replace: true, state: locationState });
+        if (mounted.current && id !== routeDraftId) navigate(`/mail/compose/${encodeURIComponent(id)}`, { replace: true, state: locationState });
       } catch (error) {
         setSaveState("error");
         throw error;
@@ -192,7 +202,8 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
       const id = draftIdRef.current;
       if (!id) throw new Error("Draft could not be saved.");
       await sendDraft(client, id, identity.id, draftMailbox.id, sentMailbox.id);
-      notify("Message sent", "success"); navigate("/mail");
+      notify("Message sent", "success");
+      if (mounted.current) navigate("/mail");
     } catch (error) { notify(error instanceof Error ? error.message : "Message could not be sent. Your draft is safe.", "error"); setSending(false); }
   };
 
@@ -220,7 +231,14 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
           onChange={updateHtml}
           onInsertImage={(file) => fileToCompressedDataUrl(file, 720, 0.72)}
         />
-        {attachments.length > 0 && <div className="compose-attachments">{attachments.map((file, index) => <span key={`${file.name}-${file.lastModified}`}><Paperclip size={15} /><b>{file.name}</b><small>{formatSize(file.size)}</small><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setAttachments((items) => items.filter((_, itemIndex) => itemIndex !== index))}><X size={14} /></button></span>)}</div>}
+        {attachments.length > 0 && <div className="compose-attachments">{attachments.map((attachment, index) => {
+          const name = attachment.name || "attachment";
+          return <span key={`${name}-${index}`}>
+            <Paperclip size={15} /><b>{name}</b>
+            {typeof attachment.size === "number" && <small>{formatSize(attachment.size)}</small>}
+            <button type="button" aria-label={`Remove ${name}`} onClick={() => setAttachments((items) => items.filter((_, itemIndex) => itemIndex !== index))}><X size={14} /></button>
+          </span>;
+        })}</div>}
         <div className="compose-action-toolbar" role="toolbar" aria-label="Compose actions">
           <button className="primary-button" disabled={sending}><Send size={17} /> {sending ? "Sending…" : "Send"}</button>
           <button type="button" className="secondary-button" onClick={() => void saveManually()} disabled={sending || saveState === "saving"}><Save size={17} /> {saveState === "saving" ? "Saving…" : "Save draft"}</button>
@@ -271,14 +289,16 @@ function useSenderDirectory(client: JmapClient | null, mailboxes: Mailbox[], own
   return { suggestions, searchSenders };
 }
 
-function draftFingerprint(input: DraftInput, attachments: File[]): string {
+function draftFingerprint(input: DraftInput, attachments: DraftAttachment[]): string {
   return JSON.stringify({
     to: input.to,
     cc: input.cc ?? "",
     subject: input.subject,
     body: input.body,
     htmlBody: input.htmlBody ?? "",
-    attachments: attachments.map((file) => [file.name, file.size, file.lastModified]),
+    attachments: attachments.map((attachment) => "blobId" in attachment
+      ? [attachment.blobId, attachment.partId]
+      : [attachment.name, attachment.size, attachment.lastModified]),
   });
 }
 

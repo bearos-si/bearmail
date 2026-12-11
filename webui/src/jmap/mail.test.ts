@@ -153,6 +153,35 @@ describe("saving drafts with attachments", () => {
     return { call, upload, client };
   }
 
+  it("copies stored attachments and preserves referenced inline parts", async () => {
+    const { call, upload, client } = draftClient();
+    const attachments = [
+      { blobId: "file-blob", name: "notes.txt", type: "text/plain", charset: "iso-8859-1" },
+      { blobId: "inline-blob", name: "logo.png", type: "image/png", cid: "logo@example.test" },
+    ];
+    call.mockResolvedValueOnce(createdDraft("draft-1"));
+    await saveDraft(client, { ...input, htmlBody: '<p>Hello <img src="cid:logo%40example.test"></p>' }, identity, "drafts", undefined, attachments);
+
+    expect(upload).not.toHaveBeenCalled();
+    expect(call.mock.calls[0][2].create.draft.bodyStructure).toEqual({ type: "multipart/mixed", subParts: [
+      { type: "multipart/related", subParts: [
+        { type: "multipart/alternative", subParts: [{ partId: "text", type: "text/plain" }, { partId: "html", type: "text/html" }] },
+        { blobId: "inline-blob", type: "image/png", name: "logo.png", disposition: "inline", cid: "logo@example.test" },
+      ] },
+      { blobId: "file-blob", type: "text/plain", name: "notes.txt", charset: "iso-8859-1", disposition: "attachment" },
+    ] });
+  });
+
+  it("keeps the previous draft when an original attachment is unavailable", async () => {
+    const { call, upload, client } = draftClient();
+    call.mockResolvedValue({ notCreated: { draft: { type: "blobNotFound", description: "Original blob unavailable" } } });
+    await expect(saveDraft(client, input, identity, "drafts", "draft-1", [{ blobId: "missing", name: "notes.txt" }]))
+      .rejects.toMatchObject({ type: "blobNotFound" });
+    expect(upload).not.toHaveBeenCalled();
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(call.mock.calls[0][2]).not.toHaveProperty("destroy");
+  });
+
   it("reuses attachments and inline images across edits and creates the MIME structure", async () => {
     const { call, upload, client } = draftClient();
     const file = new File(["notes"], "notes.txt", { type: "text/plain" });
