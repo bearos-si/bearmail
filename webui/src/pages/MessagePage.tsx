@@ -11,7 +11,7 @@ import { useNavigate } from "../router";
 import { sanitizeZipName, zipBlob } from "../zip";
 
 export function MessagePage({ emailId }: { emailId: string }) {
-  const { client, mailboxes, notify } = useApp();
+  const { client, mailboxes, notify, refreshMailboxes } = useApp();
   const navigate = useNavigate();
   const [email, setEmail] = useState<Email | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,12 +35,19 @@ export function MessagePage({ emailId }: { emailId: string }) {
         return;
       }
       setEmail(message);
-      if (!message.keywords?.["$seen"]) void patchEmail(client, message.id, { "keywords/$seen": true });
+      if (!message.keywords?.["$seen"]) {
+        void patchEmail(client, message.id, { "keywords/$seen": true }).then(() => {
+          if (!cancelled) setEmail((current) => current?.id === message.id ? { ...current, keywords: { ...current.keywords, $seen: true } } : current);
+          return refreshMailboxes();
+        }).catch((error) => {
+          if (!cancelled) notify(error instanceof Error ? error.message : "The message could not be marked as read.", "error");
+        });
+      }
     }).catch((error) => {
       if (!cancelled) notify(error instanceof Error ? error.message : "Message could not be loaded.", "error");
     }).finally(() => { if (!cancelled && !redirected) setLoading(false); });
     return () => { cancelled = true; };
-  }, [client, draftsMailboxId, emailId, navigate, notify]);
+  }, [client, draftsMailboxId, emailId, navigate, notify, refreshMailboxes]);
 
   const body = useMemo(() => getBody(email, allowImages), [email, allowImages]);
   if (loading || redirecting) return <div className="page-loading"><LoaderCircle className="spin" /> Loading message…</div>;

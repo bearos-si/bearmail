@@ -27,6 +27,7 @@ interface AppContextValue {
   connectOAuth(server: string): Promise<void>;
   logout(): void;
   refresh(): Promise<void>;
+  refreshMailboxes(): Promise<void>;
   rememberPassword(password: string): void;
   notify(text: string, tone?: ToastMessage["tone"]): void;
 }
@@ -50,6 +51,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [oauthError, setOauthError] = useState("");
   const toastId = useRef(0);
+  const activeClient = useRef<JmapClient | null>(null);
+  const mailboxRequests = useRef({ started: 0, applied: 0 });
 
   useEffect(() => { loadRuntimeConfig().then(setConfig); }, []);
   useEffect(() => {
@@ -69,13 +72,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => setToasts((items) => items.filter((item) => item.id !== id)), 4500);
   }, []);
 
+  const loadMailboxes = useCallback(async (nextClient: JmapClient) => {
+    const request = ++mailboxRequests.current.started;
+    const nextMailboxes = await getMailboxes(nextClient);
+    if (request <= mailboxRequests.current.applied) return;
+    mailboxRequests.current.applied = request;
+    setMailboxes((current) => sameSnapshot(current, nextMailboxes) ? current : nextMailboxes);
+  }, []);
+
   const refreshClient = useCallback(async (nextClient: JmapClient, quiet = false) => {
     if (!quiet) setLoadingData(true);
     try {
       const optionalTasks: Promise<unknown>[] = [];
       if (nextClient.has(CAPABILITIES.mail)) {
-        const nextMailboxes = await getMailboxes(nextClient);
-        setMailboxes((current) => sameSnapshot(current, nextMailboxes) ? current : nextMailboxes);
+        await loadMailboxes(nextClient);
         if (nextClient.has(CAPABILITIES.submission)) optionalTasks.push(getIdentities(nextClient).then((next) => {
           setIdentities((current) => sameSnapshot(current, next) ? current : next);
         }));
@@ -94,11 +104,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoadingData(false);
     }
-  }, []);
+  }, [loadMailboxes]);
 
   const applySession = useCallback(async (nextClient: JmapClient, origin: string, name: string) => {
     if (!nextClient.has(CAPABILITIES.mail)) throw new JmapError("This account does not advertise JMAP Mail.", "missingCapability");
     await refreshClient(nextClient);
+    activeClient.current = nextClient;
     setClient(nextClient);
     setServerOrigin(origin);
     setUsername(name);
@@ -107,13 +118,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [refreshClient]);
 
   const refresh = useCallback(async () => {
-    if (!client) return;
+    if (!client || activeClient.current !== client) return;
     try {
       await refreshClient(client);
     } catch (error) {
       notify(error instanceof Error ? error.message : "Refresh failed.", "error");
     }
   }, [client, notify, refreshClient]);
+
+  const refreshMailboxes = useCallback(async () => {
+    if (!client || activeClient.current !== client) return;
+    try {
+      await loadMailboxes(client);
+    } catch (error) {
+      if (activeClient.current === client) notify(error instanceof Error ? error.message : "Mailboxes could not be refreshed.", "error");
+    }
+  }, [client, loadMailboxes, notify]);
 
   const connect = useCallback(async (server: string, name: string, password: string) => {
     if (!password) throw new JmapError("Enter your password or app password.", "missingCredentials");
@@ -204,6 +224,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [applySession, config]);
 
   const logout = useCallback(() => {
+    activeClient.current = null;
+    mailboxRequests.current.applied = mailboxRequests.current.started;
     setClient(null);
     setMailboxes([]);
     setCalendars([]);
@@ -223,15 +245,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!client || !config) return;
     const interval = window.setInterval(() => {
-      if (navigator.onLine) refreshClient(client, true).catch(() => undefined);
+      if (navigator.onLine && activeClient.current === client) refreshClient(client, true).catch(() => undefined);
     }, Math.max(15, config.pollIntervalSeconds) * 1000);
     return () => window.clearInterval(interval);
   }, [client, config, refreshClient]);
 
   const value = useMemo<AppContextValue>(() => ({
     config, client, sessionReady, serverOrigin, username, mailboxes, calendars, identities, participantIdentities,
-    loadingData, lastSync, syncVersion, online, toasts, oauthError, connect, connectOAuth, logout, rememberPassword, refresh, notify,
-  }), [config, client, sessionReady, serverOrigin, username, mailboxes, calendars, identities, participantIdentities, loadingData, lastSync, syncVersion, online, toasts, oauthError, connect, connectOAuth, logout, rememberPassword, refresh, notify]);
+    loadingData, lastSync, syncVersion, online, toasts, oauthError, connect, connectOAuth, logout, rememberPassword, refresh, refreshMailboxes, notify,
+  }), [config, client, sessionReady, serverOrigin, username, mailboxes, calendars, identities, participantIdentities, loadingData, lastSync, syncVersion, online, toasts, oauthError, connect, connectOAuth, logout, rememberPassword, refresh, refreshMailboxes, notify]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

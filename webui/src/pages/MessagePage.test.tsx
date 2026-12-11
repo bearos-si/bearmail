@@ -15,6 +15,57 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("marking a message read", () => {
+  const unread = {
+    id: "unread-1",
+    mailboxIds: { inbox: true },
+    keywords: {},
+    receivedAt: "2026-08-20T12:00:00Z",
+    subject: "Unread note",
+  };
+
+  function mockReader(call: ReturnType<typeof vi.fn>) {
+    const refreshMailboxes = vi.fn().mockResolvedValue(undefined);
+    const notify = vi.fn();
+    mockedUseApp.mockReturnValue({
+      client: { mailAccountId: "account", call },
+      mailboxes: [{ id: "inbox", name: "Inbox", role: "inbox" }],
+      notify,
+      refreshMailboxes,
+    } as unknown as ReturnType<typeof useApp>);
+    return { refreshMailboxes, notify };
+  }
+
+  it("refreshes mailbox counts after the update succeeds even if the reader has closed", async () => {
+    let completeUpdate!: (response: unknown) => void;
+    const pendingUpdate = new Promise((resolve) => { completeUpdate = resolve; });
+    const call = vi.fn().mockResolvedValueOnce({ list: [unread] }).mockReturnValueOnce(pendingUpdate);
+    const { refreshMailboxes } = mockReader(call);
+    const reader = render(<Router><MessagePage emailId={unread.id} /></Router>);
+
+    expect(await screen.findByRole("heading", { name: "Unread note" })).toBeInTheDocument();
+    expect(call).toHaveBeenLastCalledWith("urn:ietf:params:jmap:mail", "Email/set", {
+      accountId: "account", update: { [unread.id]: { "keywords/$seen": true } },
+    });
+    expect(refreshMailboxes).not.toHaveBeenCalled();
+    reader.unmount();
+    completeUpdate({ updated: { [unread.id]: null } });
+    await waitFor(() => expect(refreshMailboxes).toHaveBeenCalledOnce());
+  });
+
+  it("reports a rejected read update and leaves the mailbox counts alone", async () => {
+    const call = vi.fn().mockResolvedValueOnce({ list: [unread] }).mockResolvedValueOnce({
+      notUpdated: { [unread.id]: { type: "forbidden", description: "Cannot mark as read." } },
+    });
+    const { refreshMailboxes, notify } = mockReader(call);
+    render(<Router><MessagePage emailId={unread.id} /></Router>);
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Cannot mark as read.", "error"));
+    expect(screen.getByRole("heading", { name: "Unread note" })).toBeInTheDocument();
+    expect(refreshMailboxes).not.toHaveBeenCalled();
+  });
+});
+
 describe("message attachments", () => {
   it("offers a zip download when a message has more than two attachments", async () => {
     const call = vi.fn().mockResolvedValue({

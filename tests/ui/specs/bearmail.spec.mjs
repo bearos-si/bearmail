@@ -144,6 +144,21 @@ test('a background refresh leaves the open mailbox clickable', async ({ page, se
     }
 });
 
+test('opening unread mail updates the Inbox count before the next poll @mobile @release', async ({ page, server }) => {
+    await openInbox(page, server);
+    const mail = page.getByRole('link', { name: /^Mail\b/ });
+    await expect(mail).toHaveText(/2/);
+    await page.getByText(report, { exact: true }).click();
+    await expect(page.getByRole('heading', { name: report })).toBeVisible();
+    await expect(mail).toHaveText(/1/);
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Inbox\b/ })).toHaveText(/1/);
+    await page.getByText(inviteTitle, { exact: true }).click();
+    await expect(page.getByRole('heading', { name: inviteTitle })).toBeVisible();
+    await expect(mail).toHaveText('Mail');
+});
+
 test('reads mail safely, downloads a ZIP, and moves junk back to Inbox', async ({ page, server }) => {
     await openInbox(page, server);
     await page.getByText(report, { exact: true }).click();
