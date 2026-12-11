@@ -261,7 +261,11 @@ export async function mockBearMail(page, { messageCount = 2, availableCapabiliti
                     case 'Email/get':
                         return list(emails.values(), ids);
                     case 'Email/set':
-                        return setRecords(emails, args);
+                        return setRecords(emails, args, (input) => {
+                            const id = `draft-${nextId++}`;
+                            const attachments = input.bodyStructure?.subParts.filter(({ disposition }) => disposition === 'attachment');
+                            return message(id, input.subject, '2026-12-07T12:00:00Z', { ...input, attachments });
+                        });
                     case 'Email/import': {
                         const created = {};
                         for (const [key, input] of Object.entries(args.emails ?? {})) {

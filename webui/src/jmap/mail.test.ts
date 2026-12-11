@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildMimeMessage, composeDraftBody, composeDraftHtml, forwardedMessage, forwardSubject, identitySignatureHtml, identitySignatureText, isDraftEmail, listSenderAddresses, listedMailboxes, mailPageLabel, matchSenderAddresses, mergeSenderAddresses, patchEmails, recipientTokenAt, replaceRecipientToken, replyQuote, replySubject, sendDraft, signatureBlock, textToHtmlSignature, uniqueSenderAddresses, updateIdentitySignatures } from "./mail";
-import type { JmapClient } from "./client";
+import { buildMimeMessage, composeDraftBody, composeDraftHtml, forwardedMessage, forwardSubject, identitySignatureHtml, identitySignatureText, isDraftEmail, listSenderAddresses, listedMailboxes, mailPageLabel, matchSenderAddresses, mergeSenderAddresses, patchEmails, recipientTokenAt, replaceRecipientToken, replyQuote, replySubject, saveDraft, sendDraft, signatureBlock, textToHtmlSignature, uniqueSenderAddresses, updateIdentitySignatures } from "./mail";
+import { JmapError, type JmapClient } from "./client";
 import type { Email } from "../types";
 
 describe("mailbox list order", () => {
@@ -138,6 +138,105 @@ describe("MIME draft builder", () => {
     expect(text).toContain("multipart/alternative");
     expect(text).toContain("text/html");
     expect(text).toContain("<p><b>Hello</b></p>");
+  });
+});
+
+describe("saving drafts with attachments", () => {
+  const identity = { id: "identity", name: "Ada Rivera", email: "ada@example.test" };
+  const input = { to: '"Bob Stone" <bob@example.test>, pat@example.test', subject: "Notes", body: "Hello" };
+  const createdDraft = (id: string) => ({ created: { draft: { id } } });
+
+  function draftClient() {
+    const call = vi.fn();
+    const upload = vi.fn();
+    const client = { mailAccountId: "account", call, upload } as unknown as JmapClient;
+    return { call, upload, client };
+  }
+
+  it("reuses attachments and inline images across edits and creates the MIME structure", async () => {
+    const { call, upload, client } = draftClient();
+    const file = new File(["notes"], "notes.txt", { type: "text/plain" });
+    const htmlBody = '<p>Hello <img src="data:image/png;base64,AA=="></p>';
+    upload.mockResolvedValueOnce({ blobId: "image-blob" }).mockResolvedValueOnce({ blobId: "file-blob" });
+    call.mockResolvedValueOnce(createdDraft("draft-1")).mockResolvedValueOnce(createdDraft("draft-2")).mockResolvedValueOnce({});
+
+    const firstId = await saveDraft(client, { ...input, htmlBody }, identity, "drafts", undefined, [file]);
+    const secondId = await saveDraft(client, { ...input, body: "Updated", htmlBody }, identity, "drafts", firstId, [file]);
+
+    expect(secondId).toBe("draft-2");
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload).toHaveBeenNthCalledWith(2, "account", file);
+    expect(call.mock.calls[1][2]).toEqual({
+      accountId: "account",
+      create: { draft: {
+        mailboxIds: { drafts: true },
+        keywords: { $draft: true, $seen: true },
+        from: [{ name: "Ada Rivera", email: "ada@example.test" }],
+        to: [{ name: "Bob Stone", email: "bob@example.test" }, { email: "pat@example.test" }],
+        subject: "Notes",
+        bodyValues: { text: { value: "Updated" }, html: { value: '<p>Hello <img src="cid:img1@bearmail"></p>' } },
+        bodyStructure: { type: "multipart/mixed", subParts: [
+          { type: "multipart/related", subParts: [
+            { type: "multipart/alternative", subParts: [{ partId: "text", type: "text/plain" }, { partId: "html", type: "text/html" }] },
+            { blobId: "image-blob", type: "image/png", name: "image-1.png", disposition: "inline", cid: "img1@bearmail" },
+          ] },
+          { blobId: "file-blob", type: "text/plain", name: "notes.txt", disposition: "attachment" },
+        ] },
+      } },
+    });
+    expect(call).toHaveBeenNthCalledWith(3, expect.anything(), "Email/set", { accountId: "account", destroy: ["draft-1"] });
+  });
+
+  it("uploads a large body as a UTF-8 blob and reuses it on the next save", async () => {
+    const { call, upload, client } = draftClient();
+    const file = new File(["notes"], "notes.txt");
+    const fields = { ...input, body: "x".repeat(1_000_001) };
+    upload.mockResolvedValueOnce({ blobId: "body-blob" }).mockResolvedValueOnce({ blobId: "file-blob" });
+    call.mockResolvedValueOnce(createdDraft("draft-1")).mockResolvedValueOnce(createdDraft("draft-2")).mockResolvedValueOnce({});
+
+    const firstId = await saveDraft(client, fields, identity, "drafts", undefined, [file]);
+    await saveDraft(client, { ...fields, subject: "Updated" }, identity, "drafts", firstId, [file]);
+
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls[0][1]).toMatchObject({ size: 1_000_001, type: "text/plain" });
+    const draft = call.mock.calls[1][2].create.draft;
+    expect(draft.bodyValues).toBeUndefined();
+    expect(draft.bodyStructure.subParts[0]).toEqual({ blobId: "body-blob", type: "text/plain", charset: "utf-8" });
+  });
+
+  it.each([true, false])("refreshes all expired IDs and retries once (retry succeeds: %s)", async (retrySucceeds) => {
+    const { call, upload, client } = draftClient();
+    const files = [new File(["first"], "first.txt"), new File(["second"], "second.txt")];
+    for (const blobId of ["first-old", "second-old", "first-new", "second-new"]) upload.mockResolvedValueOnce({ blobId });
+    const expired = { notCreated: { draft: { type: "blobNotFound", description: "Blob expired" } } };
+    call.mockResolvedValueOnce(createdDraft("draft-1")).mockResolvedValueOnce(expired)
+      .mockResolvedValueOnce(retrySucceeds ? createdDraft("draft-2") : expired).mockResolvedValueOnce({});
+
+    const firstId = await saveDraft(client, input, identity, "drafts", undefined, files);
+    const secondSave = saveDraft(client, input, identity, "drafts", firstId, files);
+    if (retrySucceeds) await expect(secondSave).resolves.toBe("draft-2");
+    else await expect(secondSave).rejects.toMatchObject({ type: "blobNotFound" });
+
+    expect(upload.mock.calls.map(([, file]) => file)).toEqual([...files, ...files]);
+    const saveRequests = call.mock.calls.slice(0, 3).map(([, , args]) => args.create.draft.bodyStructure.subParts.slice(1));
+    expect(saveRequests.map((parts) => parts.map((part: { blobId: string }) => part.blobId))).toEqual([
+      ["first-old", "second-old"], ["first-old", "second-old"], ["first-new", "second-new"],
+    ]);
+    if (retrySucceeds) expect(call.mock.calls[3][2]).toEqual({ accountId: "account", destroy: ["draft-1"] });
+    else expect(call).toHaveBeenCalledTimes(3);
+  });
+
+  it("propagates an upload error, preserves the old draft, and evicts only the failed upload", async () => {
+    const { call, upload, client } = draftClient();
+    const files = [new File(["first"], "first.txt"), new File(["second"], "second.txt")];
+    const error = new JmapError("Upload failed (429).", "uploadFailed");
+    upload.mockResolvedValueOnce({ blobId: "first" }).mockRejectedValueOnce(error).mockResolvedValueOnce({ blobId: "second" });
+    call.mockResolvedValueOnce(createdDraft("draft-2")).mockResolvedValueOnce({});
+
+    await expect(saveDraft(client, input, identity, "drafts", "draft-1", files)).rejects.toBe(error);
+    expect(call).not.toHaveBeenCalled();
+    await expect(saveDraft(client, input, identity, "drafts", "draft-1", files)).resolves.toBe("draft-2");
+    expect(upload.mock.calls.map(([, file]) => file)).toEqual([files[0], files[1], files[1]]);
   });
 });
 

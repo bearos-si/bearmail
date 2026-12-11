@@ -1,5 +1,5 @@
 import { bytesToBase64, extractInlineImages, htmlToPlainText, looksLikeHtml, plainTextToHtml, sanitizeComposeHtml } from "../richtext";
-import { CAPABILITIES, type DraftInput, type Email, type EmailBodyPart, type Identity, type JmapMethodCall, type Mailbox } from "../types";
+import { CAPABILITIES, type DraftInput, type Email, type EmailAddress, type EmailBodyPart, type Identity, type JmapMethodCall, type Mailbox } from "../types";
 import { JmapClient, JmapError, findResponse } from "./client";
 
 interface GetResult<T> { accountId: string; state: string; list: T[]; notFound?: string[] }
@@ -435,6 +435,16 @@ function parseAddresses(value: string): string[] {
   return value.split(",").map(cleanHeader).filter(Boolean);
 }
 
+function draftAddresses(value = ""): EmailAddress[] {
+  return parseAddresses(value).map((address) => {
+    const match = address.match(/^(.*)<([^<>]+)>$/);
+    if (!match) return { email: address };
+    const name = cleanHeader(match[1]).replace(/^["']+|["']+$/g, "");
+    const email = cleanHeader(match[2]) || address;
+    return name ? { email, name } : { email };
+  });
+}
+
 function mimeHeaders(input: DraftInput, identity: Identity): string[] {
   const headers = [
     `From: ${cleanHeader(identity.name)} <${cleanHeader(identity.email)}>`,
@@ -477,11 +487,15 @@ function joinMultipart(boundary: string, parts: string[][]): string[] {
   return lines;
 }
 
-export async function buildMimeMessage(input: DraftInput, identity: Identity, attachments: File[] = []): Promise<Blob> {
-  const headers = mimeHeaders(input, identity);
-  const htmlSource = input.htmlBody?.trim()
+function draftHtmlSource(input: DraftInput): string {
+  return input.htmlBody?.trim()
     ? sanitizeComposeHtml(input.htmlBody)
     : looksLikeHtml(input.body) ? sanitizeComposeHtml(input.body) : "";
+}
+
+export async function buildMimeMessage(input: DraftInput, identity: Identity, attachments: File[] = []): Promise<Blob> {
+  const headers = mimeHeaders(input, identity);
+  const htmlSource = draftHtmlSource(input);
   if (!htmlSource) {
     if (!attachments.length) {
       headers.push(...textPart(input.body));
@@ -531,17 +545,149 @@ export async function saveDraft(
   previousDraftId?: string,
   attachments: File[] = [],
 ): Promise<string> {
-  const upload = await client.upload(client.mailAccountId, await buildMimeMessage(input, identity, attachments));
-  const result = await client.call<Record<string, any>>(CAPABILITIES.mail, "Email/import", {
+  const id = attachments.length
+    ? await createAttachedDraft(client, input, identity, draftMailboxId, attachments)
+    : await importDraft(client, input, identity, draftMailboxId);
+  if (previousDraftId && previousDraftId !== id) await destroyEmail(client, previousDraftId).catch(() => undefined);
+  return id;
+}
+
+async function importDraft(client: JmapClient, input: DraftInput, identity: Identity, draftMailboxId: string): Promise<string> {
+  const upload = await client.upload(client.mailAccountId, await buildMimeMessage(input, identity));
+  const result = await client.call<SetResult<{ id: string }>>(CAPABILITIES.mail, "Email/import", {
     accountId: client.mailAccountId,
     emails: {
       draft: { blobId: upload.blobId, mailboxIds: { [draftMailboxId]: true }, keywords: { "$draft": true, "$seen": true } },
     },
   });
-  const id = result.created?.draft?.id as string | undefined;
+  const id = result.created?.draft?.id;
   if (!id) throw new JmapError("The draft could not be saved.", "draftNotCreated", result.notCreated?.draft);
-  if (previousDraftId && previousDraftId !== id) await destroyEmail(client, previousDraftId).catch(() => undefined);
   return id;
+}
+
+type DraftPart = EmailBodyPart & { disposition?: "inline" | "attachment"; subParts?: DraftPart[] };
+type DraftBodyValues = NonNullable<Email["bodyValues"]>;
+interface BlobCache<Key> {
+  get(key: Key): Promise<string> | undefined;
+  set(key: Key, upload: Promise<string>): void;
+  delete(key: Key): boolean;
+}
+type DraftBlobCaches = { files: WeakMap<File, Promise<string>>; data: Map<string, Promise<string>> };
+
+const draftBlobCaches = new WeakMap<JmapClient, DraftBlobCaches>();
+const MAX_INLINE_DRAFT_BODY_LENGTH = 1_000_000;
+
+async function cachedDraftBlob<Key>(
+  client: JmapClient,
+  cache: BlobCache<Key>,
+  key: Key,
+  makeBlob: () => Blob,
+  invalidate: Array<() => void>,
+): Promise<string> {
+  let upload = cache.get(key);
+  if (!upload) {
+    upload = client.upload(client.mailAccountId, makeBlob()).then(({ blobId }) => {
+      if (!blobId) throw new JmapError("Upload failed.", "uploadFailed");
+      return blobId;
+    });
+    cache.set(key, upload);
+  }
+
+  const drop = () => {
+    if (cache.get(key) === upload) cache.delete(key);
+  };
+  try {
+    const blobId = await upload;
+    invalidate.push(drop);
+    return blobId;
+  } catch (error) {
+    drop();
+    throw error;
+  }
+}
+
+async function createAttachedDraft(
+  client: JmapClient,
+  input: DraftInput,
+  identity: Identity,
+  draftMailboxId: string,
+  attachments: File[],
+): Promise<string> {
+  let caches = draftBlobCaches.get(client);
+  if (!caches) {
+    caches = { files: new WeakMap(), data: new Map() };
+    draftBlobCaches.set(client, caches);
+  }
+  const { files, data } = caches;
+  const htmlSource = draftHtmlSource(input);
+  const { html, images } = extractInlineImages(htmlSource);
+  const plain = htmlSource ? input.body.trim() || htmlToPlainText(htmlSource) : input.body;
+  const text = plain.replace(/\r?\n/g, "\r\n");
+  const fromName = cleanHeader(identity.name);
+  const fromEmail = cleanHeader(identity.email);
+  const to = draftAddresses(input.to);
+  const cc = draftAddresses(input.cc);
+  const bcc = draftAddresses(input.bcc);
+
+  for (let attempt = 0; ; attempt++) {
+    const invalidate: Array<() => void> = [];
+    const bodyValues: DraftBodyValues = {};
+    const bodyPart = async (partId: string, value: string, type: string): Promise<DraftPart> => {
+      if (value.length <= MAX_INLINE_DRAFT_BODY_LENGTH) {
+        bodyValues[partId] = { value };
+        return { partId, type };
+      }
+      const blobId = await cachedDraftBlob(client, data, `${type}\0${value}`, () => new Blob([value], { type }), invalidate);
+      return { blobId, type, charset: "utf-8" };
+    };
+
+    const textPart = await bodyPart("text", text, "text/plain");
+    let body = textPart;
+    if (html) {
+      const htmlPart = await bodyPart("html", html, "text/html");
+      body = { type: "multipart/alternative", subParts: [textPart, htmlPart] };
+      if (images.length) {
+        const relatedParts = [body];
+        for (const image of images) {
+          const type = image.type || "application/octet-stream";
+          const blobId = await cachedDraftBlob(client, data, image.dataUrl, () => new Blob([new Uint8Array(image.bytes)], { type }), invalidate);
+          relatedParts.push({ blobId, type, name: cleanHeader(image.name), disposition: "inline", cid: image.cid });
+        }
+        body = { type: "multipart/related", subParts: relatedParts };
+      }
+    }
+
+    const subParts = [body];
+    for (const file of attachments) {
+      const blobId = await cachedDraftBlob(client, files, file, () => file, invalidate);
+      subParts.push({ blobId, type: file.type || "application/octet-stream", name: cleanHeader(file.name) || "attachment", disposition: "attachment" });
+    }
+
+    const result = await client.call<SetResult<{ id: string }>>(CAPABILITIES.mail, "Email/set", {
+      accountId: client.mailAccountId,
+      create: {
+        draft: {
+          mailboxIds: { [draftMailboxId]: true },
+          keywords: { $draft: true, $seen: true },
+          from: [fromName ? { email: fromEmail, name: fromName } : { email: fromEmail }],
+          ...(to.length ? { to } : {}),
+          ...(cc.length ? { cc } : {}),
+          ...(bcc.length ? { bcc } : {}),
+          subject: cleanHeader(input.subject),
+          bodyStructure: { type: "multipart/mixed", subParts },
+          ...(Object.keys(bodyValues).length ? { bodyValues } : {}),
+        },
+      },
+    });
+    const id = result.created?.draft?.id;
+    if (id) return id;
+    const failure = result.notCreated?.draft;
+    if (failure?.type === "blobNotFound") {
+      for (const drop of invalidate) drop();
+      if (attempt === 0) continue;
+    }
+    throw new JmapError(String(failure?.description ?? "The draft could not be saved."), String(failure?.type ?? "draftNotCreated"), failure);
+  }
 }
 
 function quoteParameter(value: string): string { return cleanHeader(value).replace(/["\\]/g, "_"); }

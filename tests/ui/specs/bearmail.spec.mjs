@@ -149,7 +149,7 @@ test('reads mail safely, downloads a ZIP, and moves junk back to Inbox', async (
     ).toBe(true);
 });
 
-test('replies, saves a draft, attaches a file and sends the message to Sent', async ({ page, server }) => {
+test('reuses a reply attachment across autosaves and sends the message to Sent @release', async ({ page, server }) => {
     await openInbox(page, server);
     await page.getByText(report, { exact: true }).click();
     await page.getByRole('button', { name: 'Reply', exact: true }).first().click();
@@ -167,12 +167,21 @@ test('replies, saves a draft, attaches a file and sends the message to Sent', as
         buffer: Buffer.from('Fixture attachment'),
     });
     await expect(page.getByText('reply.txt')).toBeVisible();
-    await actions.getByRole('button', { name: 'Save draft' }).click();
-    await expect.poll(() => operations(server, 'Email/import').length).toBeGreaterThan(0);
-    await expect(page.getByText(/draft saved/i).first()).toBeVisible();
+    const draftCreates = () => operations(server, 'Email/set').flatMap(({ create }) => (create?.draft ? [create.draft] : []));
+    await expect.poll(() => draftCreates().length).toBe(1);
+    await expect(page.getByText('Saved to Drafts', { exact: true })).toBeVisible();
+    await page.locator('[contenteditable="true"]').fill('Updated browser test reply.');
+    await expect.poll(() => draftCreates().length).toBe(2);
+    await expect(page.getByText('Saved to Drafts', { exact: true })).toBeVisible();
     await actions.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('Message sent', { exact: true })).toBeVisible();
-    expect(server.uploads.some((upload) => upload.includes(sender) && upload.includes('reply.txt'))).toBe(true);
+    expect(server.uploads.filter((upload) => upload === 'Fixture attachment')).toHaveLength(1);
+    const blobId = `upload-${server.uploads.indexOf('Fixture attachment')}`;
+    expect(draftCreates()).toHaveLength(3);
+    for (const draft of draftCreates()) {
+        expect(draft.to).toEqual([{ email: sender }]);
+        expect(draft.bodyStructure.subParts.at(-1)).toMatchObject({ blobId, name: 'reply.txt', disposition: 'attachment' });
+    }
     expect(operations(server, 'EmailSubmission/set').at(-1).onSuccessUpdateEmail['#send']).toMatchObject({
         'mailboxIds/sent': true,
         'mailboxIds/drafts': null,

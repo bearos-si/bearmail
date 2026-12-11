@@ -96,8 +96,10 @@ function handle(name, args) {
     lastQueryIds = undefined;
     return { accountId, state: "email-1", list: emails.filter((email) => ids.includes(email.id)) };
   }
+  if (name === "Email/import" || (name === "Email/set" && args.create?.draft)) {
+    return { accountId, oldState: "email-1", newState: "email-2", created: { draft: { id: `draft-${Date.now()}`, blobId: "draft-blob", size: 100 } } };
+  }
   if (name === "Email/set") { Object.entries(args.update || {}).forEach(([id, patch]) => { const email = emails.find((item) => item.id === id); if (!email) return; Object.entries(patch).forEach(([key, value]) => { const [group, item] = key.split("/"); if (group === "keywords") value == null ? delete email.keywords[item] : email.keywords[item] = value; if (group === "mailboxIds") value == null ? delete email.mailboxIds[item] : email.mailboxIds[item] = value; }); }); return { accountId, oldState: "email-1", newState: "email-2", updated: Object.fromEntries(Object.keys(args.update || {}).map((id) => [id, null])) }; }
-  if (name === "Email/import") return { accountId, oldState: "email-1", newState: "email-2", created: { draft: { id: `draft-${Date.now()}`, blobId: "draft-blob", size: 100 } } };
   if (name === "EmailSubmission/set") return { accountId, oldState: "submission-1", newState: "submission-2", created: { send: { id: `submission-${Date.now()}` } } };
   if (name === "CalendarEvent/query") return { accountId, queryState: "event-query-1", canCalculateChanges: true, position: 0, ids: args.filter?.uid ? events.filter((event) => event.uid === args.filter.uid).map((event) => event.id) : events.map((event) => event.id), total: events.length };
   if (name === "CalendarEvent/get") { const ids = args.ids || events.map((event) => event.id); return { accountId, state: "event-1", list: events.filter((event) => ids.includes(event.id)) }; }
