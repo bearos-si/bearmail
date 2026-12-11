@@ -26,6 +26,7 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [deletingSelected, setDeletingSelected] = useState(false);
   const loadId = useRef(0);
   const loadedQuery = useRef("");
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -162,6 +163,23 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
   const junk = mailboxes.find((box) => box.role === "junk");
   const inbox = mailboxes.find((box) => box.role === "inbox");
   const viewingJunk = activeMailbox?.role === "junk";
+  const canDeleteSelection = trash && !search && (activeMailbox?.role === "inbox" || activeMailbox?.role === "sent" || viewingJunk);
+
+  const deleteSelected = async () => {
+    if (!client || !trash || !selected.size || deletingSelected) return;
+    const ids = [...selected];
+    setDeletingSelected(true);
+    try {
+      await patchEmails(client, ids, { mailboxIds: { [trash.id]: true } });
+      setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))));
+      notify(ids.length === 1 ? "Moved to Trash" : `Moved ${ids.length} messages to Trash`, "success");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The selected messages could not be moved to Trash.", "error");
+    } finally {
+      await refresh();
+      setDeletingSelected(false);
+    }
+  };
 
   const reportSpam = async (email: Email, block: boolean) => {
     if (!client || !junk) return;
@@ -293,12 +311,13 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
         {selected.size > 0 && (
           <div className="mail-bulk-bar" role="toolbar" aria-label="Selected messages">
             <span>{selected.size} selected</span>
-            <button type="button" onClick={() => void markSelected(true)}><MailOpen size={16} /> Mark read</button>
-            <button type="button" onClick={() => void markSelected(false)}><Mail size={16} /> Mark unread</button>
-            {viewingJunk && inbox && <button type="button" onClick={() => void reportSelectedNotSpam()}><Inbox size={16} /> Not spam</button>}
-            {!viewingJunk && junk && <button type="button" onClick={() => void reportSelectedSpam(false)}><OctagonAlert size={16} /> Spam</button>}
-            {!viewingJunk && junk && <button type="button" onClick={() => void reportSelectedSpam(true)}><Ban size={16} /> Block</button>}
-            <FolderPicker folders={folders} onPick={(id) => void addSelectedToFolder(id)} />
+            {canDeleteSelection && <button type="button" disabled={deletingSelected} onClick={() => void deleteSelected()}><Trash2 size={16} /> {deletingSelected ? "Deleting…" : "Delete"}</button>}
+            <button type="button" disabled={deletingSelected} onClick={() => void markSelected(true)}><MailOpen size={16} /> Mark read</button>
+            <button type="button" disabled={deletingSelected} onClick={() => void markSelected(false)}><Mail size={16} /> Mark unread</button>
+            {viewingJunk && inbox && <button type="button" disabled={deletingSelected} onClick={() => void reportSelectedNotSpam()}><Inbox size={16} /> Not spam</button>}
+            {!viewingJunk && junk && <button type="button" disabled={deletingSelected} onClick={() => void reportSelectedSpam(false)}><OctagonAlert size={16} /> Spam</button>}
+            {!viewingJunk && junk && <button type="button" disabled={deletingSelected} onClick={() => void reportSelectedSpam(true)}><Ban size={16} /> Block</button>}
+            <FolderPicker folders={folders} disabled={deletingSelected} onPick={(id) => void addSelectedToFolder(id)} />
             <button type="button" className="text-button" onClick={() => setSelected(new Set())}>Clear</button>
           </div>
         )}

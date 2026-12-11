@@ -94,6 +94,23 @@ test.describe('mail browsing with multiple pages', () => {
     });
 });
 
+test('deletes selected messages together and lists them in Trash @mobile @release', async ({ page, server }) => {
+    await openInbox(page, server);
+    await page.getByRole('checkbox', { name: 'Select all messages' }).check();
+    await page.getByRole('toolbar', { name: 'Selected messages' }).getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByText('Moved 2 messages to Trash', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Nothing here' })).toBeVisible();
+    expect(operations(server, 'Email/set')).toEqual([{
+        accountId: 'ada',
+        update: { report: { mailboxIds: { trash: true } }, invite: { mailboxIds: { trash: true } } },
+    }]);
+
+    await page.getByRole('button', { name: /^Trash/ }).click();
+    await expect(page.getByRole('heading', { name: 'Trash' })).toBeVisible();
+    await expect(page.getByText(report, { exact: true })).toBeVisible();
+    await expect(page.getByText(inviteTitle, { exact: true })).toBeVisible();
+});
+
 test('mail query failure can be retried', async ({ page, server }) => {
     server.controls.failMailQuery = true;
     await showConnect(page, server);

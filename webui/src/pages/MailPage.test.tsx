@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useApp } from "../app-context";
 import type { JmapClient } from "../jmap/client";
@@ -14,6 +14,83 @@ afterEach(() => {
 });
 
 describe("mail list", () => {
+  it.each(["inbox", "sent", "junk"] as const)("moves two selected messages from %s to Trash together", async (role) => {
+    const messages = [
+      { id: "first", subject: "First note", mailboxIds: { [role]: true, project: true } },
+      { id: "second", subject: "Second note", mailboxIds: { [role]: true } },
+      { id: "third", subject: "Keep this", mailboxIds: { [role]: true } },
+    ];
+    const request = vi.fn().mockResolvedValue({ methodResponses: [
+      ["Email/query", { ids: messages.map(({ id }) => id), total: messages.length }, "query"],
+      ["Email/get", { list: messages.map((email) => ({ ...email, keywords: {}, receivedAt: "2026-08-20T12:00:00Z" })) }, "get"],
+    ] });
+    const call = vi.fn().mockResolvedValue({ updated: { first: null, second: null } });
+    const notify = vi.fn();
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    mockedUseApp.mockReturnValue({
+      client: { mailAccountId: "account", request, call } as unknown as JmapClient,
+      mailboxes: [{ id: role, name: role, role }, { id: "deleted", name: "Trash", role: "trash" }],
+      notify,
+      refresh,
+      syncVersion: 0,
+    } as unknown as ReturnType<typeof useApp>);
+
+    render(<Router><MailPage mailboxId={role} /></Router>);
+    await screen.findByText("First note");
+    const toolbar = () => screen.queryByRole("toolbar", { name: "Selected messages" });
+    expect(toolbar()).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Select First note"));
+    fireEvent.click(screen.getByLabelText("Select Second note"));
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Selected messages" })).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(toolbar()).not.toBeInTheDocument());
+    expect(call).toHaveBeenCalledExactlyOnceWith("urn:ietf:params:jmap:mail", "Email/set", {
+      accountId: "account",
+      update: { first: { mailboxIds: { deleted: true } }, second: { mailboxIds: { deleted: true } } },
+    });
+    expect(notify).toHaveBeenCalledWith("Moved 2 messages to Trash", "success");
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes after a partial delete and keeps failed messages selected", async () => {
+    let messages = [
+      { id: "first", subject: "First note" },
+      { id: "second", subject: "Second note" },
+    ];
+    const request = vi.fn(async () => ({ methodResponses: [
+      ["Email/query", { ids: messages.map(({ id }) => id), total: messages.length }, "query"],
+      ["Email/get", { list: messages.map((email) => ({ ...email, mailboxIds: { inbox: true }, keywords: {}, receivedAt: "2026-08-20T12:00:00Z" })) }, "get"],
+    ] }));
+    const call = vi.fn(async () => {
+      messages = messages.filter(({ id }) => id === "second");
+      return { updated: { first: null }, notUpdated: { second: { type: "forbidden", description: "Second note cannot be moved." } } };
+    });
+    const notify = vi.fn();
+    const view = <Router><MailPage /></Router>;
+    const refresh = vi.fn(async () => {
+      mockedUseApp.mockReturnValue({ ...app, syncVersion: 1 });
+      rendered.rerender(<Router><MailPage /></Router>);
+    });
+    const app = {
+      client: { mailAccountId: "account", request, call } as unknown as JmapClient,
+      mailboxes: [{ id: "inbox", name: "Inbox", role: "inbox" }, { id: "trash", name: "Trash", role: "trash" }],
+      notify,
+      refresh,
+      syncVersion: 0,
+    } as unknown as ReturnType<typeof useApp>;
+    mockedUseApp.mockReturnValue(app);
+    const rendered = render(view);
+
+    await screen.findByText("First note");
+    fireEvent.click(screen.getByLabelText("Select all messages"));
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Selected messages" })).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByText("First note")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Select Second note")).toBeChecked();
+    expect(notify).toHaveBeenCalledWith("Second note cannot be moved.", "error");
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it("shows unread counts and marks selected messages read or unread", async () => {
     const request = vi.fn().mockResolvedValue({
       methodResponses: [
