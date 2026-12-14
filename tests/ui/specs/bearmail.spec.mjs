@@ -183,13 +183,56 @@ test('reads mail safely, downloads a ZIP, and moves junk back to Inbox', async (
     ).toBe(true);
 });
 
+test('keeps the writing position across draft autosaves @mobile @release', async ({ page, server }) => {
+    await openInbox(page, server);
+    await page.getByRole('link', { name: 'Compose', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Message body' });
+    const beforeSave = await editor.evaluate((element) => {
+        const paragraphs = Array.from({ length: 80 }, (_, index) => {
+            const paragraph = document.createElement('p');
+            paragraph.textContent = `Paragraph ${index + 1} text`;
+            return paragraph;
+        });
+        element.replaceChildren(...paragraphs);
+        const writingLine = paragraphs[74];
+        element.focus({ preventScroll: true });
+        window.getSelection().collapse(writingLine.firstChild, 'Paragraph 75 '.length);
+        writingLine.scrollIntoView({ block: 'center' });
+        element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        return window.scrollY;
+    });
+    expect(beforeSave).toBeGreaterThan(500);
+
+    await expect(page).toHaveURL(/\/mail\/compose\/draft-\d+$/);
+    const firstDraftUrl = page.url();
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(beforeSave, 0);
+    await expect(editor).toBeFocused();
+    expect(await editor.evaluate(() => {
+        const selection = window.getSelection();
+        return [selection.anchorNode.textContent, selection.anchorOffset];
+    })).toEqual(['Paragraph 75 text', 'Paragraph 75 '.length]);
+
+    await page.keyboard.insertText('continued ');
+    await expect(editor).toContainText('Paragraph 75 continued text');
+    const beforeNextSave = await page.evaluate(() => window.scrollY);
+    await expect(page).not.toHaveURL(firstDraftUrl);
+    await expect(page).toHaveURL(/\/mail\/compose\/draft-\d+$/);
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(beforeNextSave, 0);
+    await expect(editor).toBeFocused();
+    expect(server.uploads.at(-1)).toContain('Paragraph 75 continued text');
+});
+
 test('reuses a reply attachment across autosaves and sends the message to Sent @release', async ({ page, server }) => {
     await openInbox(page, server);
     await page.getByText(report, { exact: true }).click();
     await page.getByRole('button', { name: 'Reply', exact: true }).first().click();
     await expect(page.getByLabel('To', { exact: true })).toHaveValue(/mira@example\.test/);
     await expect(page.getByRole('textbox', { name: 'Subject' })).toHaveValue(`Re: ${report}`);
-    await page.locator('[contenteditable="true"]').fill('Browser test reply.');
+    const editor = page.getByRole('textbox', { name: 'Message body' });
+    await expect(editor).toBeFocused();
+    await page.keyboard.insertText('Browser test reply.');
+    await expect(editor.locator('p').first()).toHaveText('Browser test reply.');
+    await expect(editor.locator('blockquote')).toBeVisible();
     const actions = page.getByRole('toolbar', { name: 'Compose actions' });
     const picker = page.waitForEvent('filechooser');
     await actions.getByRole('button', { name: 'Attach files' }).click();
@@ -204,7 +247,7 @@ test('reuses a reply attachment across autosaves and sends the message to Sent @
     const draftCreates = () => operations(server, 'Email/set').flatMap(({ create }) => (create?.draft ? [create.draft] : []));
     await expect.poll(() => draftCreates().length).toBe(1);
     await expect(page.getByText('Saved to Drafts', { exact: true })).toBeVisible();
-    await page.locator('[contenteditable="true"]').fill('Updated browser test reply.');
+    await editor.fill('Updated browser test reply.');
     await expect.poll(() => draftCreates().length).toBe(2);
     await expect(page.getByText('Saved to Drafts', { exact: true })).toBeVisible();
     await actions.getByRole('button', { name: 'Send', exact: true }).click();

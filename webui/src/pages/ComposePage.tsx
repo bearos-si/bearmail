@@ -20,6 +20,7 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
   const reply = locationState?.replyTo;
   const replyAll = locationState?.replyAll;
   const forward = locationState?.forward;
+  const focusReplyBody = Boolean(reply && !forward && !routeDraftId);
   const { client, mailboxes, identities, notify } = useApp();
   const navigate = useNavigate();
   const identity = identities[0];
@@ -126,7 +127,9 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
         draftIdRef.current = id;
         setDraftId(id);
         setSaveState("saved");
-        if (mounted.current && id !== routeDraftId) navigate(`/mail/compose/${encodeURIComponent(id)}`, { replace: true, state: locationState });
+        if (mounted.current && id !== routeDraftId) {
+          navigate(`/mail/compose/${encodeURIComponent(id)}`, { replace: true, state: locationState, preventScrollReset: true });
+        }
       } catch (error) {
         setSaveState("error");
         throw error;
@@ -221,12 +224,13 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
       <div className="compose-sheet">
         <div className="compose-title"><p className="eyebrow">{forward ? "FORWARD" : reply ? "REPLY" : "NEW MESSAGE"}</p><h1>{input.subject || "Write something worth reading"}</h1></div>
         <label className="compose-field"><span>From</span><input disabled value={`${identity.name} <${identity.email}>`} /></label>
-        <div className="compose-field"><label htmlFor="compose-to">To</label><RecipientField id="compose-to" autoFocus required placeholder="name@example.com" value={input.to} onChange={(value) => update("to", value)} suggestions={suggestions} onSearch={searchSenders} /></div>
+        <div className="compose-field"><label htmlFor="compose-to">To</label><RecipientField id="compose-to" autoFocus={!focusReplyBody} required placeholder="name@example.com" value={input.to} onChange={(value) => update("to", value)} suggestions={suggestions} onSearch={searchSenders} /></div>
         <div className="compose-field"><label htmlFor="compose-cc">Cc</label><RecipientField id="compose-cc" placeholder="Optional" value={input.cc ?? ""} onChange={(value) => update("cc", value)} suggestions={suggestions} onSearch={searchSenders} /></div>
         <label className="compose-field"><span>Subject</span><input placeholder="Subject" value={input.subject} onChange={(event) => update("subject", event.target.value)} /></label>
         <RichTextEditor
           ref={editorRef}
           className="compose-editor"
+          autoFocus={focusReplyBody}
           value={input.htmlBody ?? ""}
           onChange={updateHtml}
           onInsertImage={(file) => fileToCompressedDataUrl(file, 720, 0.72)}

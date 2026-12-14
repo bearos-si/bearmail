@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 
-type NavigateOptions = { replace?: boolean; state?: unknown };
+type NavigateOptions = { replace?: boolean; state?: unknown; preventScrollReset?: boolean };
 type Navigate = (to: string | number, options?: NavigateOptions) => void;
 interface RouterValue { path: string; state: unknown; entry: number; navigate: Navigate }
 
@@ -23,7 +23,9 @@ export function Router({ children }: { children: ReactNode }) {
     if (options?.replace) history.replaceState(options.state ?? null, "", to);
     else history.pushState(options?.state ?? null, "", to);
     updateLocation(options?.replace);
-    try { window.scrollTo({ top: 0, behavior: "auto" }); } catch { window.scrollTo(0, 0); }
+    if (!options?.preventScrollReset) {
+      try { window.scrollTo({ top: 0, behavior: "auto" }); } catch { window.scrollTo(0, 0); }
+    }
   }, [updateLocation]);
   const value = useMemo(() => ({ ...location, navigate }), [location, navigate]);
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;

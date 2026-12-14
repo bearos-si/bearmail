@@ -25,6 +25,7 @@ interface Props {
   "aria-label"?: string;
   className?: string;
   compact?: boolean;
+  autoFocus?: boolean;
   onInsertImage?: (file: File) => Promise<string> | string;
 }
 
@@ -35,6 +36,7 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(function R
   "aria-label": ariaLabel = "Message body",
   className = "",
   compact = false,
+  autoFocus = false,
   onInsertImage,
 }, ref) {
   const editor = useRef<HTMLDivElement>(null);
@@ -48,6 +50,13 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(function R
     editor.current.innerHTML = value || "";
     synced.current = value;
   }, [value]);
+
+  useEffect(() => {
+    const element = editor.current;
+    if (!autoFocus || !element) return;
+    element.focus();
+    window.getSelection()?.collapse(element.firstChild ?? element, 0);
+  }, [autoFocus]);
 
   const emit = () => {
     const html = sanitizeComposeHtml(editor.current?.innerHTML ?? "");
