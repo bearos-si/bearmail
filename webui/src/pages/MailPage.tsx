@@ -59,6 +59,7 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
         mailboxId: search || starred ? undefined : activeMailbox?.id,
         hasKeyword: search || !starred ? undefined : "$flagged",
         text: search || undefined,
+        collapseThreads: false,
         position,
         limit: pageSize,
         newestFirst,
@@ -290,7 +291,7 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
         <div className="list-meta">
           <label className="select-all">
             <input type="checkbox" checked={allSelected} disabled={!emails.length} onChange={toggleAll} aria-label="Select all messages" />
-            <span>{rangeLabel || "No conversations"}{unreadCount ? ` · ${unreadCount} unread` : ""}</span>
+            <span>{rangeLabel || "No messages"}{unreadCount ? ` · ${unreadCount} unread` : ""}</span>
           </label>
           <div className="mail-pager">
             <label className="mail-page-size">Show

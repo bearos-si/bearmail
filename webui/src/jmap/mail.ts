@@ -67,7 +67,10 @@ export function mailPageLabel(position: number, pageSize: number, total: number)
 
 export async function getEmails(
   client: JmapClient,
-  options: { mailboxId?: string; text?: string; hasAttachment?: boolean; hasKeyword?: string; position?: number; limit?: number; newestFirst?: boolean; signal?: AbortSignal },
+  options: {
+    mailboxId?: string; text?: string; hasAttachment?: boolean; hasKeyword?: string;
+    position?: number; limit?: number; newestFirst?: boolean; collapseThreads?: boolean; signal?: AbortSignal;
+  },
 ): Promise<EmailPage> {
   const conditions: Record<string, unknown>[] = [];
   if (options.mailboxId) conditions.push({ inMailbox: options.mailboxId });
@@ -80,7 +83,7 @@ export async function getEmails(
       accountId: client.mailAccountId,
       filter,
       sort: [{ property: "receivedAt", isAscending: options.newestFirst === false }],
-      collapseThreads: true,
+      collapseThreads: options.collapseThreads ?? true,
       calculateTotal: true,
       position: options.position ?? 0,
       limit: options.limit ?? 50,

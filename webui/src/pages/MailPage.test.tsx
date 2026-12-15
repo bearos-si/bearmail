@@ -140,6 +140,40 @@ describe("mail list", () => {
     })));
   });
 
+  it("shows an older unread message alongside its newer read reply", async () => {
+    const messages = [
+      { id: "reply", threadId: "conversation", mailboxIds: { inbox: true }, keywords: { $seen: true }, receivedAt: "2026-08-20T12:00:00Z", subject: "Re: Shared subject" },
+      { id: "original", threadId: "conversation", mailboxIds: { inbox: true }, keywords: {}, receivedAt: "2026-08-20T11:00:00Z", subject: "Shared subject" },
+    ];
+    const request = vi.fn(async (_using: unknown, calls: Array<[string, Record<string, unknown>, string]>) => {
+      const results = calls[0][1].collapseThreads === false ? messages : messages.slice(0, 1);
+      return { methodResponses: [
+        ["Email/query", { ids: results.map(({ id }) => id), total: results.length, queryState: "q" }, "query"],
+        ["Email/get", { list: results }, "get"],
+      ] };
+    });
+    const call = vi.fn().mockResolvedValue({ updated: { original: null } });
+    mockedUseApp.mockReturnValue({
+      client: { mailAccountId: "account", request, call } as unknown as JmapClient,
+      mailboxes: [{ id: "inbox", name: "Inbox", role: "inbox", unreadEmails: 1, totalEmails: 2 }],
+      notify: vi.fn(),
+      refresh: vi.fn().mockResolvedValue(undefined),
+      syncVersion: 0,
+    } as unknown as ReturnType<typeof useApp>);
+
+    render(<Router><MailPage /></Router>);
+
+    const original = (await screen.findByText("Shared subject")).closest("article")!;
+    const reply = screen.getByText("Re: Shared subject").closest("article");
+    expect(original).toHaveClass("unread");
+    expect(reply).not.toHaveClass("unread");
+    expect(screen.getByText(/1-2 of 2 · 1 unread/)).toBeInTheDocument();
+    fireEvent.click(within(original).getByRole("button", { name: "Mark as read" }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("urn:ietf:params:jmap:mail", "Email/set", {
+      accountId: "account", update: { original: { "keywords/$seen": true } },
+    }));
+  });
+
   it("moves selected junk mail back to the inbox as not spam", async () => {
     const request = vi.fn().mockResolvedValue({
       methodResponses: [
