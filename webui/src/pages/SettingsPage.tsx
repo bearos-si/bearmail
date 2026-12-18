@@ -10,7 +10,7 @@ import { CAPABILITIES } from "../types";
 import { useNavigate } from "../router";
 
 export function SettingsPage({ diagnostics = false }: { diagnostics?: boolean }) {
-  const { client, serverOrigin, username, lastSync, online, refresh, logout, notify } = useApp();
+  const { client, config, serverOrigin, username, lastSync, online, refresh, logout, notify } = useApp();
   const navigate = useNavigate();
   const [theme, setTheme] = useState(() => localStorage.getItem("stalwart.theme") ?? "light");
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("stalwart.theme", theme); }, [theme]);
@@ -28,7 +28,7 @@ export function SettingsPage({ diagnostics = false }: { diagnostics?: boolean })
         <div>
           <p className="eyebrow">{diagnostics ? "SUPPORT" : "PREFERENCES"}</p>
           <h1>{diagnostics ? "Connection diagnostics" : "Settings"}</h1>
-          <p>{diagnostics ? "Non-secret details that can help an administrator diagnose setup." : "A few practical controls, kept deliberately simple."}</p>
+          <p>{diagnostics ? "Details that can help support, without passwords or message contents." : "Password, appearance, and a key for an agent."}</p>
         </div>
       </header>
       <div className="settings-grid">
@@ -44,7 +44,7 @@ export function SettingsPage({ diagnostics = false }: { diagnostics?: boolean })
           <h2>Account</h2>
           <dl>
             <div><dt>Signed in as</dt><dd>{username}</dd></div>
-            <div><dt>Mail server</dt><dd>{serverOrigin}</dd></div>
+            {config?.allowCustomServers && <div><dt>Mail server</dt><dd>{serverOrigin}</dd></div>}
             <div><dt>Connection</dt><dd><span className={`status-dot ${online ? "online" : ""}`} />{online ? "Online" : "Offline"}</dd></div>
             <div><dt>Last refresh</dt><dd>{lastSync?.toLocaleString() ?? "Not yet"}</dd></div>
           </dl>
@@ -56,11 +56,10 @@ export function SettingsPage({ diagnostics = false }: { diagnostics?: boolean })
         {!diagnostics && <PasswordSettings />}
         {!diagnostics && <ApiKeySettings />}
         {!diagnostics && <SignatureSettings />}
-        <section>
-          <h2>JMAP capabilities</h2>
-          <p>Features are enabled from the authenticated server session.</p>
-          <ul className="capability-list">{capabilities.map(([name, id]) => <li key={id} className={client.has(id) ? "available" : "missing"}><CheckCircle2 size={17} /><span><b>{name}</b><small>{client.has(id) ? "Available" : "Not advertised"}</small></span></li>)}</ul>
-        </section>
+        {diagnostics && <section>
+          <h2>What this mailbox includes</h2>
+          <ul className="capability-list">{capabilities.map(([name, id]) => <li key={id} className={client.has(id) ? "available" : "missing"}><CheckCircle2 size={17} /><span><b>{name}</b><small>{client.has(id) ? "Available" : "Not available"}</small></span></li>)}</ul>
+        </section>}
         <section>
           <h2>Privacy</h2>
           <p>This client includes no analytics, ad code, third-party fonts, or telemetry. Message bodies are loaded on demand.</p>
@@ -130,7 +129,7 @@ function formatWhen(value?: string | null): string | null {
 }
 
 function ApiKeySettings() {
-  const { client, notify } = useApp();
+  const { client, notify, config } = useApp();
   const [keys, setKeys] = useState<AccountApiKey[]>([]);
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(true);
@@ -221,7 +220,7 @@ function ApiKeySettings() {
   return (
     <section className="api-key-settings">
       <h2>API keys</h2>
-      <p>Create a key for this account so mail tools and agents can sign in without the BearOS admin site. The key is shown only once and can do what this account can do.</p>
+      <p>Create a key for this mailbox. A mail tool or an agent uses it instead of the mailbox password. The key is shown once and can do what this address can do.</p>
       <label>
         <span>API key name</span>
         <input aria-label="API key name" value={description} maxLength={200} placeholder="Laptop mail client" onChange={(event) => setDescription(event.target.value)} />
@@ -232,7 +231,7 @@ function ApiKeySettings() {
       </div>
       {revealed && (
         <div className="api-key-secret">
-          <p>Copy the key for {revealed.description}. BearMail will not show it again.</p>
+          <p>Copy the key for {revealed.description}. {config?.appName ?? "Mail"} will not show it again.</p>
           <input aria-label="New API key" readOnly value={revealed.secret} autoComplete="off" spellCheck={false} />
           <div className="signature-actions">
             <button className="secondary-button" onClick={() => void copySecret()}><Copy size={16} /> Copy API key</button>

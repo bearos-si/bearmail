@@ -20,7 +20,7 @@ export function isExternalRsvpHref(href: string): boolean {
   return false;
 }
 
-export function stripExternalRsvpLinks(document_: Document): void {
+export function stripExternalRsvpLinks(document_: ParentNode): void {
   for (const link of [...document_.querySelectorAll("a")]) {
     if (!isExternalRsvpHref(link.getAttribute("href") ?? link.href)) continue;
     const row = link.closest("tr");
@@ -33,19 +33,21 @@ export function sanitizeEmailHtml(
   rawHtml: string,
   options: { allowImages: boolean; stripExternalRsvp?: boolean },
 ): { html: string; hasRemoteImages: boolean } {
-  const hasRemoteImages = /<img[^>]+src=["']https?:/i.test(rawHtml);
-  const clean = DOMPurify.sanitize(rawHtml, {
+  const fragment = DOMPurify.sanitize(rawHtml, {
     FORBID_TAGS: ["script", "style", "form", "input", "button", "video", "audio"],
     FORBID_ATTR: ["srcset", "onerror", "onclick"],
+    RETURN_DOM_FRAGMENT: true,
   });
-  const document_ = new DOMParser().parseFromString(clean, "text/html");
-  document_.querySelectorAll("a").forEach((link) => {
+  fragment.querySelectorAll("a").forEach((link) => {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
   });
-  if (options.stripExternalRsvp) stripExternalRsvpLinks(document_);
-  if (!options.allowImages) document_.querySelectorAll("img[src^='http']").forEach((image) => image.remove());
+  if (options.stripExternalRsvp) stripExternalRsvpLinks(fragment);
+  const remote = [...fragment.querySelectorAll("img[src]")].filter((image) => /^(https?:)?\/\//i.test(image.getAttribute("src")?.trim() ?? ""));
+  if (!options.allowImages) remote.forEach((image) => image.remove());
+  const template = document.createElement("template");
+  template.content.append(fragment);
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${options.allowImages ? "https: http: data: cid:" : "data: cid:"}; style-src 'unsafe-inline'; font-src 'none'; base-uri 'none'; form-action 'none'">`;
   const style = `<style>body{margin:0;color:#273640;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}a{color:#0d7068}img{max-width:100%;height:auto}blockquote{border-left:3px solid #d9dfe1;margin-left:0;padding-left:16px;color:#64737c}</style>`;
-  return { html: `<!doctype html><html><head>${csp}${style}</head><body>${document_.body.innerHTML}</body></html>`, hasRemoteImages };
+  return { html: `<!doctype html><html><head>${csp}${style}</head><body>${template.innerHTML}</body></html>`, hasRemoteImages: remote.length > 0 };
 }

@@ -3,7 +3,7 @@ import { ArrowLeft, Ban, Download, FileArchive, Forward, Image as ImageIcon, Inb
 import { useApp } from "../app-context";
 import { FolderPicker } from "../components/FolderPicker";
 import { sanitizeEmailHtml } from "../emailHtml";
-import { downloadableAttachments, downloadEmailPart, findCalendarInvitationPart, getEmail, isDraftEmail, patchEmail, saveBlob, userFolders } from "../jmap/mail";
+import { downloadableAttachments, downloadEmailPart, findCalendarInvitationPart, getConversation, getEmail, isDraftEmail, patchEmail, saveBlob, userFolders } from "../jmap/mail";
 import { emailIsInMailbox, markAsSpamAndBlockSender, markEmailAsNotSpam, markEmailAsSpam, senderAddress } from "../jmap/spam";
 import type { Email, EmailBodyPart } from "../types";
 import { InvitationCard } from "../components/InvitationCard";
@@ -11,9 +11,10 @@ import { useNavigate } from "../router";
 import { sanitizeZipName, zipBlob } from "../zip";
 
 export function MessagePage({ emailId }: { emailId: string }) {
-  const { client, mailboxes, notify, refreshMailboxes } = useApp();
+  const { client, config, mailboxes, notify, refreshMailboxes } = useApp();
   const navigate = useNavigate();
   const [email, setEmail] = useState<Email | null>(null);
+  const [conversation, setConversation] = useState<Email[]>([]);
   const [loading, setLoading] = useState(true);
   const [allowImages, setAllowImages] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
@@ -48,6 +49,20 @@ export function MessagePage({ emailId }: { emailId: string }) {
     }).finally(() => { if (!cancelled && !redirected) setLoading(false); });
     return () => { cancelled = true; };
   }, [client, draftsMailboxId, emailId, navigate, notify, refreshMailboxes]);
+
+  const threadId = email?.threadId;
+  useEffect(() => {
+    if (!client || !threadId) return;
+    let active = true;
+    void getConversation(client, threadId).then((messages) => {
+      if (active) setConversation(messages);
+    }).catch(() => { /* The individual message remains available. */ });
+    return () => { active = false; };
+  }, [client, threadId]);
+
+  useEffect(() => {
+    document.title = `${email?.subject || "Message"} — ${config?.appName ?? "Mail"}`;
+  }, [config?.appName, email?.subject]);
 
   const body = useMemo(() => getBody(email, allowImages), [email, allowImages]);
   if (loading || redirecting) return <div className="page-loading"><LoaderCircle className="spin" /> Loading message…</div>;
@@ -142,18 +157,29 @@ export function MessagePage({ emailId }: { emailId: string }) {
       <header className="message-toolbar">
         <button className="icon-text-button" onClick={() => navigate(-1)}><ArrowLeft size={18} /> Back</button>
         <div>
-          <button className="icon-button" aria-label="Reply" onClick={() => navigate("/mail/compose", { state: { replyTo: email } })}><Reply size={18} /></button>
-          <button className="icon-button" aria-label="Reply all" onClick={() => navigate("/mail/compose", { state: { replyTo: email, replyAll: true } })}><ReplyAll size={18} /></button>
-          <button className="icon-button" aria-label="Forward" onClick={() => navigate("/mail/compose", { state: { forward: email } })}><Forward size={18} /></button>
+          <button className="icon-button" aria-label="Reply" title="Reply" onClick={() => navigate("/mail/compose", { state: { replyTo: email } })}><Reply size={18} /></button>
+          <button className="icon-button" aria-label="Reply all" title="Reply all" onClick={() => navigate("/mail/compose", { state: { replyTo: email, replyAll: true } })}><ReplyAll size={18} /></button>
+          <button className="icon-button" aria-label="Forward" title="Forward" onClick={() => navigate("/mail/compose", { state: { forward: email } })}><Forward size={18} /></button>
           {inJunk && inbox && <button className="icon-button" aria-label="Mark as not spam" title="Mark as not spam" onClick={() => void reportNotSpam()}><Inbox size={18} /></button>}
           {!inJunk && junk && <button className="icon-button" aria-label="Mark as spam" title="Mark as spam" onClick={() => void reportSpam(false)}><OctagonAlert size={18} /></button>}
           {!inJunk && junk && <button className="icon-button" aria-label="Mark as spam and block sender" title="Mark as spam and block sender" onClick={() => void reportSpam(true)}><Ban size={18} /></button>}
           <FolderPicker folders={folders} onPick={(id) => void addToFolder(id)} />
-          {trash && <button className="icon-button" aria-label="Move to trash" onClick={() => void remove()}><Trash2 size={18} /></button>}
+          {trash && <button className="icon-button" aria-label="Move to trash" title="Move to trash" onClick={() => void remove()}><Trash2 size={18} /></button>}
         </div>
       </header>
       <div className="message-content">
         <p className="eyebrow">MESSAGE</p><h1>{email.subject || "(no subject)"}</h1>
+        {conversation.some((message) => message.id !== email.id) && <section className="message-conversation" aria-label="Conversation">
+          <h2>Conversation</h2>
+          <ol>{conversation.map((message) => <li key={message.id}>
+            {message.id === email.id ? <span aria-current="true"><strong>{formatAddress(message.from?.[0])}</strong> <span>Current message</span></span>
+              : <button type="button" className="secondary-button" onClick={() => navigate(`/mail/message/${encodeURIComponent(message.id)}`, { replace: true })}>
+                  <strong>{formatAddress(message.from?.[0])}</strong>
+                  <span>{message.subject || "(no subject)"}</span>
+                  {message.preview && <small>{message.preview}</small>}
+                </button>}
+          </li>)}</ol>
+        </section>}
         <div className="sender-block"><div className="avatar">{initials(email.from?.[0]?.name || email.from?.[0]?.email)}</div><div><strong>{formatAddress(email.from?.[0])}</strong><span>to {recipients || "me"}</span></div><time>{new Date(email.receivedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</time></div>
         {!allowImages && body.hasRemoteImages && <button className="remote-images" onClick={() => setAllowImages(true)}><ImageIcon size={17} /> Remote images are blocked. Load them once.</button>}
         {calendarAttachment && <InvitationCard attachment={calendarAttachment} />}
@@ -177,7 +203,9 @@ export function MessagePage({ emailId }: { emailId: string }) {
           <button className="secondary-button" onClick={() => navigate("/mail/compose", { state: { forward: email } })}><Forward size={17} /> Forward</button>
           {inJunk && inbox && <button className="secondary-button" onClick={() => void reportNotSpam()}><Inbox size={17} /> Not spam</button>}
           {!inJunk && junk && <button className="secondary-button" onClick={() => void reportSpam(false)}><OctagonAlert size={17} /> Mark as spam</button>}
-          {!inJunk && junk && <button className="secondary-button" onClick={() => void reportSpam(true)}><Ban size={17} /> Block sender</button>}
+          {!inJunk && junk && <button className="secondary-button" onClick={() => void reportSpam(true)}><Ban size={17} /> Mark as spam and block sender</button>}
+          <FolderPicker folders={folders} onPick={(id) => void addToFolder(id)} />
+          {trash && <button className="secondary-button" onClick={() => void remove()}><Trash2 size={17} /> Move to trash</button>}
         </div>
       </div>
     </article>

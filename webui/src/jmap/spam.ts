@@ -2,7 +2,7 @@ import { CAPABILITIES, type Email, type Mailbox } from "../types";
 import { JmapClient, JmapError } from "./client";
 import { patchEmail } from "./mail";
 
-export const BLOCKED_SENDERS_SCRIPT = "BearMail blocked senders";
+export const BLOCKED_SENDERS_SCRIPT = "Blocked senders";
 
 interface SieveScript {
   id: string;

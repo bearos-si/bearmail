@@ -5,10 +5,11 @@ import { FolderPicker } from "../components/FolderPicker";
 import { createMailbox, findCalendarInvitationPart, getEmails, isDraftEmail, listedMailboxes, mailPageLabel, MAIL_PAGE_SIZES, patchEmail, patchEmails, userFolders, type MailPageSize } from "../jmap/mail";
 import { blockSender, emailIsInMailbox, markEmailAsNotSpam, markEmailAsSpam, senderAddress } from "../jmap/spam";
 import type { Email, Mailbox } from "../types";
-import { useNavigate } from "../router";
+import { NavLink, useNavigate } from "../router";
+import { hostedWebmail } from "../config";
 
 export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }: { mailboxId?: string; starred?: boolean; autoFocusSearch?: boolean }) {
-  const { client, mailboxes, notify, refresh, syncVersion } = useApp();
+  const { client, config, mailboxes, notify, refresh, syncVersion } = useApp();
   const navigate = useNavigate();
   const folders = useMemo(() => userFolders(mailboxes), [mailboxes]);
   const mailboxList = useMemo(() => listedMailboxes(mailboxes), [mailboxes]);
@@ -16,6 +17,10 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
     () => starred ? undefined : mailboxes.find((box) => box.id === mailboxId) ?? mailboxes.find((box) => box.role === "inbox") ?? mailboxes[0],
     [mailboxId, mailboxes, starred],
   );
+  useEffect(() => {
+    const name = starred ? "Starred" : autoFocusSearch ? "Search" : activeMailbox?.name || "Inbox";
+    document.title = `${name}${activeMailbox?.unreadEmails && !starred && !autoFocusSearch ? ` (${activeMailbox.unreadEmails})` : ""} — ${config?.appName ?? "Mail"}`;
+  }, [activeMailbox?.name, activeMailbox?.unreadEmails, autoFocusSearch, config?.appName, starred]);
   const [emails, setEmails] = useState<Email[]>([]);
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState<MailPageSize>(50);
@@ -285,10 +290,10 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
       </aside>
       <section className="message-list-panel">
         <header className="page-header mail-header">
-          <div><p className="eyebrow">MAIL</p><h1>{search ? "Search results" : starred ? "Starred" : activeMailbox?.name ?? "Mail"}</h1></div>
+          <div>{!hostedWebmail && <p className="eyebrow">MAIL</p>}<h1>{search ? "Search results" : starred ? "Starred" : activeMailbox?.name ?? "Mail"}</h1></div>
           <div className="search-box"><Search size={18} /><input autoFocus={autoFocusSearch} aria-label="Search mail" placeholder="Search mail" value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button onClick={() => setQuery("")}>Clear</button>}</div>
         </header>
-        <div className="list-meta">
+        {(!hostedWebmail || emails.length > 0) && <div className="list-meta">
           <label className="select-all">
             <input type="checkbox" checked={allSelected} disabled={!emails.length} onChange={toggleAll} aria-label="Select all messages" />
             <span>{rangeLabel || "No messages"}{unreadCount ? ` · ${unreadCount} unread` : ""}</span>
@@ -308,7 +313,7 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
               <button type="button" disabled={olderDisabled || loading} onClick={() => stepPage(false)}>Older</button>
             </div>
           </div>
-        </div>
+        </div>}
         {selected.size > 0 && (
           <div className="mail-bulk-bar" role="toolbar" aria-label="Selected messages">
             <span>{selected.size} selected</span>
@@ -322,10 +327,13 @@ export function MailPage({ mailboxId, starred = false, autoFocusSearch = false }
             <button type="button" className="text-button" onClick={() => setSelected(new Set())}>Clear</button>
           </div>
         )}
-        {loading ? <div className="empty-state"><LoaderCircle className="spin" /><p>Loading messages…</p></div> : loadError ? (
-          <div className="empty-state"><OctagonAlert size={38} /><h2>Mail could not be loaded</h2><p>{loadError}</p><button onClick={() => void load()}>Try again</button></div>
+        {loading ? <div className="empty-state" role="status"><LoaderCircle className="spin" /><p>Loading messages…</p></div> : loadError ? (
+          <div className="empty-state" role="alert"><OctagonAlert size={30} /><h2>Couldn’t load messages</h2><p>{loadError}</p><button className="secondary-button" onClick={() => void load()}>Retry loading mail</button></div>
         ) : emails.length === 0 ? (
-          <div className="empty-state"><MailOpen size={38} /><h2>Nothing here</h2><p>{search ? "Try a broader search." : starred ? "Star messages to find them here." : "This mailbox is comfortably empty."}</p></div>
+          <div className="empty-state"><MailOpen size={30} /><h2>{search ? "No matching messages" : starred ? "No starred messages" : activeMailbox?.role === "inbox" ? "Your inbox is empty" : "No messages"}</h2>
+            {search ? <button className="secondary-button" onClick={() => setQuery("")}>Clear search</button> : starred ? <p>Star a message to find it here.</p> :
+              activeMailbox?.role === "inbox" && client?.has("urn:ietf:params:jmap:submission") ? <NavLink to="/mail/compose" className="secondary-button">Write an email</NavLink> : null}
+          </div>
         ) : <div className="email-list" role="list">
           {emails.map((email) => {
             const unread = !email.keywords?.["$seen"];

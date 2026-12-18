@@ -57,10 +57,30 @@ describe("compose page", () => {
     expect(screen.getByLabelText("Bulleted list")).toBeInTheDocument();
     expect(screen.getByLabelText("Increase indent")).toBeInTheDocument();
     expect(screen.getByLabelText("Compose actions")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Send" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Save draft" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Send" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Save draft" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Attach files" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add pictures" })).toBeInTheDocument();
+  });
+
+  it("prevents Enter in both recipient fields and asks before explicitly sending a blank message", () => {
+    const upload = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      composeApp({ mailAccountId: "account", upload });
+      render(<Router><ComposePage /></Router>);
+      for (const [label, value] of [["To", "bob@example.test"], ["Cc", "other@example.test"]]) {
+        const field = screen.getByLabelText(label!);
+        fireEvent.change(field, { target: { value } });
+        expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false);
+      }
+      expect(confirm).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(upload).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it("saves a new message and a reply when Save draft is clicked", async () => {
@@ -92,6 +112,8 @@ describe("compose page", () => {
     window.history.replaceState({
       replyTo: {
         id: "msg-1",
+        messageId: ["hello@example.test"],
+        references: ["original@example.test"],
         mailboxIds: { inbox: true },
         keywords: {},
         receivedAt: "2026-08-20T12:00:00Z",
@@ -113,6 +135,8 @@ describe("compose page", () => {
     const reply = await readBlob(upload.mock.calls[0][1]);
     expect(reply).toContain("bob@example.test");
     expect(reply).toContain("Re: Hello");
+    expect(reply).toContain("In-Reply-To: <hello@example.test>");
+    expect(reply).toContain("References: <original@example.test>\r\n <hello@example.test>");
     expect(notify).toHaveBeenCalledWith("Draft saved", "success");
   });
 

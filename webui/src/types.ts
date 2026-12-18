@@ -74,6 +74,9 @@ export interface Email {
   id: string;
   blobId?: string;
   threadId?: string;
+  messageId?: string[];
+  inReplyTo?: string[];
+  references?: string[];
   mailboxIds: Record<string, boolean>;
   keywords: Record<string, boolean>;
   receivedAt: string;
@@ -157,6 +160,8 @@ export interface DraftInput {
   subject: string;
   body: string;
   htmlBody?: string;
+  inReplyTo?: string[];
+  references?: string[];
 }
 
 export interface ToastMessage {

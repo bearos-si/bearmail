@@ -1,4 +1,4 @@
-@layer reset, base, components, pages, apple, responsive;
+@layer reset, base, components, pages, apple, responsive, mtnmail;
 
 @layer reset {
   *, *::before, *::after { box-sizing: border-box; }
@@ -124,7 +124,8 @@
   .connect-form { width: min(420px, 100%); }
   .connect-form h2 { margin: 0 0 8px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; font-size: 38px; font-weight: 500; }
   .form-intro { margin-bottom: 30px; color: var(--muted); font-size: 15px; }
-  .connect-form > label { display: grid; gap: 7px; margin: 18px 0; color: var(--ink-soft); font-size: 12px; font-weight: 750; }
+  .connect-form > label, .connect-password { display: grid; gap: 7px; margin: 18px 0; color: var(--ink-soft); font-size: 12px; font-weight: 750; }
+  .empty-state p + .secondary-button, .empty-state h2 + .secondary-button { margin-top: 12px; }
   .input-shell { display: flex; align-items: center; gap: 10px; height: 48px; border: 1px solid var(--line); border-radius: 10px; padding: 0 13px; background: var(--paper-strong); color: var(--muted); }
   .input-shell:focus-within { border-color: var(--coral); box-shadow: 0 0 0 3px rgba(0,122,255,.09); }
   .input-shell input { width: 100%; height: 100%; border: 0; outline: 0; background: transparent; }
@@ -257,7 +258,12 @@
   .attachments button:hover { border-color: var(--teal); }
   .attachments button span { display: flex; align-items: center; gap: 7px; }
   .attachments button small { color: var(--muted); }
-  .message-end-actions { display: flex; gap: 9px; margin-top: 35px; }
+  .message-end-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 35px; }
+  .message-conversation { border-bottom: 1px solid var(--line-soft); margin-bottom: 16px; padding-bottom: 12px; }
+  .message-conversation h2 { font-size: 1rem; }
+  .message-conversation ol { list-style: none; padding: 0; display: grid; gap: 6px; }
+  .message-conversation button { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; width: 100%; text-align: left; }
+  .message-conversation small { overflow-wrap: anywhere; }
 
   .compose-page { min-height: 100vh; background: var(--canvas); }
   .compose-header { display: flex; align-items: center; justify-content: space-between; height: 63px; border-bottom: 1px solid var(--line); padding: 0 26px; background: var(--paper); }
@@ -562,4 +568,54 @@
   .mobile-nav { backdrop-filter: blur(24px); background: color-mix(in srgb, var(--paper) 90%, transparent); }
   ::selection { background: var(--coral-pale); color: var(--ink); }
   @media (prefers-reduced-motion: reduce) { button, a, input, select, textarea { transition: none; } }
+}
+
+@layer mtnmail {
+  :root[data-product="mtnmail"] {
+    --ink: #1e3028; --ink-soft: #334a3e; --muted: #52635a;
+    --canvas: #f5f5ef; --paper: #fff; --paper-strong: #fff;
+    --line: #dce2d8; --line-soft: #eaf0e7; --nav: #edf0e7; --nav-soft: #e0e8dd;
+    --coral: #215440; --coral-dark: #153d2e; --coral-pale: #e2eee0;
+    --teal: #215440; --teal-pale: #eaf2e6; --amber: #805119; --danger: #913c30;
+    --action: #215440; --action-hover: #153d2e; --input-line: #aebbb0;
+  }
+  :root[data-product="mtnmail"][data-theme="dark"] {
+    --ink: #e9f1e9; --ink-soft: #d4e0d6; --muted: #aebfb3;
+    --canvas: #161f1b; --paper: #202a25; --paper-strong: #27322c;
+    --line: #3d5046; --line-soft: #33453b; --nav: #202e27; --nav-soft: #354a3e;
+    --coral: #a1cfac; --coral-pale: #2c483a; --teal: #a1cfac; --teal-pale: #2c483a;
+    --danger: #e8a093; --action: #3a7254; --action-hover: #315f47; --input-line: #60766b;
+  }
+  [data-product="mtnmail"] body { font-family: system-ui, sans-serif; }
+  [data-product="mtnmail"] :focus-visible { outline: 2px solid var(--coral); outline-offset: 3px; }
+  [data-product="mtnmail"] :is(.compose-nav, .primary-button, .unread-count, .mobile-compose) { background: var(--action); color: #fff; box-shadow: none; }
+  [data-product="mtnmail"] :is(.compose-nav, .primary-button, .mobile-compose):hover { background: var(--action-hover); }
+  [data-product="mtnmail"] .input-shell:focus-within { box-shadow: 0 0 0 2px var(--coral); outline: 0; }
+  [data-product="mtnmail"] .input-shell input:focus-visible { outline: 0; }
+  [data-product="mtnmail"] .connect-page { display: flex; flex-direction: column; }
+  .hosted-webmail-header {
+    min-height: 74px; padding: 10px clamp(16px, 4vw, 42px); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .hosted-webmail-header .brand { font-size: 21px; letter-spacing: -.055em; gap: 10px; }
+  .hosted-webmail-header > a:last-child { padding: 12px 0; color: var(--ink); font-weight: 570; }
+  .hosted-webmail-header a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  [data-product="mtnmail"] .connect-form-wrap {
+    place-items: start center; padding: clamp(28px, 7vw, 88px) 16px 50px; background: var(--canvas);
+  }
+  [data-product="mtnmail"] .connect-form {
+    width: min(470px, 100%); background: var(--paper); padding: clamp(18px, 4.5vw, 37px);
+    border: 1px solid var(--line); border-radius: 18px;
+  }
+  [data-product="mtnmail"] .connect-form h1 { margin: 0 0 10px; font: 400 clamp(34px, 6vw, 48px)/1.05 Georgia, serif; letter-spacing: -.05em; }
+  [data-product="mtnmail"] .form-intro { margin-bottom: 22px; }
+  [data-product="mtnmail"] :is(.connect-form > label, .connect-password) { font-size: 14px; font-weight: 625; }
+  [data-product="mtnmail"] .input-shell { border-color: var(--input-line); border-radius: 9px; font-size: 16px; font-weight: 400; }
+  [data-product="mtnmail"] .input-shell svg { flex: none; }
+  [data-product="mtnmail"] .input-shell input { min-width: 0; }
+  [data-product="mtnmail"] .connect-password .icon-button { flex: 0 0 40px; width: 40px; height: 40px; margin-right: -9px; }
+  [data-product="mtnmail"] .connect-submit { margin-top: 4px; }
+  .webmail-help { color: var(--muted); margin: 16px 0 0; font-size: 13px; }
+  [data-product="mtnmail"] .empty-state { gap: 2px; padding: 24px; text-align: center; }
+  [data-product="mtnmail"] .empty-state > svg { color: var(--coral); }
 }

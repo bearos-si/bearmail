@@ -136,7 +136,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [client, loadMailboxes, notify]);
 
   const connect = useCallback(async (server: string, name: string, password: string) => {
-    if (!password) throw new JmapError("Enter your password or app password.", "missingCredentials");
+    if (!password) throw new JmapError(config?.allowCustomServers ? "Enter your password or app password." : "Enter the mailbox password.", "missingCredentials");
     try {
       const auth = new BasicAuthProvider(name.trim(), password);
       const discovered = await discoverSession(server, auth);
@@ -146,14 +146,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveStoredAuth({ type: "basic", server: discovered.origin, username, password });
     } catch (error) {
       if (error instanceof TypeError) {
-        throw new JmapError("The browser could not reach JMAP. Check the server URL, TLS certificate, and CORS allow-list.", "networkError");
+        throw new JmapError(config?.allowCustomServers ? "The browser could not reach the mail server." : "The mailbox could not be opened. Check the address and password.", "networkError");
       }
       throw error;
     }
-  }, [applySession]);
+  }, [applySession, config?.allowCustomServers]);
 
   const connectOAuth = useCallback(async (server: string) => {
-    await beginOAuth(server, config?.appName ?? "BearMail");
+    await beginOAuth(server, config?.appName ?? "Mail");
   }, [config?.appName]);
 
   useEffect(() => {
@@ -183,7 +183,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!stored) return;
         if (stored.type === "basic") {
           const auth = new BasicAuthProvider(stored.username, stored.password);
-          const discovered = await discoverSession(stored.server, auth);
+          const server = config.allowCustomServers ? stored.server : config.defaultServerUrl || stored.server;
+          const discovered = await discoverSession(server, auth);
           await applySession(new JmapClient(discovered.session, auth), discovered.origin, discovered.session.username || stored.username);
           return;
         }

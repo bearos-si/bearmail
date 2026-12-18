@@ -6,10 +6,33 @@ interface RouterValue { path: string; state: unknown; entry: number; navigate: N
 
 const RouterContext = createContext<RouterValue | null>(null);
 
+export function appBase(): string {
+  return import.meta.env.BASE_URL.replace(/\/$/, "");
+}
+
+export function stripBase(pathname: string): string {
+  const base = appBase();
+  if (base && (pathname === base || pathname.startsWith(`${base}/`))) {
+    const rest = pathname.slice(base.length);
+    return rest || "/";
+  }
+  return pathname || "/";
+}
+
+export function withBase(to: string): string {
+  const base = appBase();
+  if (!base || /^(https?:)?\/\//.test(to) || to.startsWith(base + "/") || to === base) return to;
+  return base + (to.startsWith("/") ? to : `/${to}`);
+}
+
+export function publicAsset(path: string): string {
+  return `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
+}
+
 export function Router({ children }: { children: ReactNode }) {
-  const [location, setLocation] = useState(() => ({ path: window.location.pathname, state: history.state, entry: 0 }));
+  const [location, setLocation] = useState(() => ({ path: stripBase(window.location.pathname), state: history.state, entry: 0 }));
   const updateLocation = useCallback((replace = false) => {
-    const path = window.location.pathname;
+    const path = stripBase(window.location.pathname);
     const state = history.state;
     setLocation((current) => ({ path, state, entry: current.entry + (replace ? 0 : 1) }));
   }, []);
@@ -20,8 +43,9 @@ export function Router({ children }: { children: ReactNode }) {
   }, [updateLocation]);
   const navigate = useCallback<Navigate>((to, options) => {
     if (typeof to === "number") { history.go(to); return; }
-    if (options?.replace) history.replaceState(options.state ?? null, "", to);
-    else history.pushState(options?.state ?? null, "", to);
+    const href = withBase(to);
+    if (options?.replace) history.replaceState(options.state ?? null, "", href);
+    else history.pushState(options?.state ?? null, "", href);
     updateLocation(options?.replace);
     if (!options?.preventScrollReset) {
       try { window.scrollTo({ top: 0, behavior: "auto" }); } catch { window.scrollTo(0, 0); }
@@ -44,7 +68,7 @@ export function NavLink({ to, children, className = "", ...props }: AnchorHTMLAt
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); navigate(to);
   };
-  return <a {...props} href={to} onClick={click} className={`${className} ${active ? "active" : ""}`.trim()}>{children}</a>;
+  return <a {...props} href={withBase(to)} onClick={click} className={`${className} ${active ? "active" : ""}`.trim()}>{children}</a>;
 }
 
 function useRouter(): RouterValue {

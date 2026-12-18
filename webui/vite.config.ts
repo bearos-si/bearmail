@@ -1,8 +1,30 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
+
+const base = process.env.MTNMAIL_WEBUI_BASE || "/";
+const hostedWebmail = base.startsWith("/mtnmail");
 
 export default defineConfig({
-  plugins: [react()],
+  base,
+  plugins: [react(), {
+    name: "hosted-webmail-brand",
+    transformIndexHtml: (html) => hostedWebmail
+      ? html.replace('<html lang="en">', '<html lang="en" data-product="mtnmail">')
+        .replace("<title>BearMail</title>", "<title>MTNMail</title>")
+        .replace('content="#f5f5f7"', 'content="#f5f5ef"')
+        .replace(/href="[^"]*icon\.svg"/, 'href="/brand.svg"') : html,
+    generateBundle() {
+      if (!hostedWebmail) return;
+      const manifest = JSON.parse(readFileSync(new URL("./public/manifest.webmanifest", import.meta.url), "utf8"));
+      Object.assign(manifest, {
+        name: "MTNMail", short_name: "MTNMail", start_url: base,
+        background_color: "#f5f5ef", theme_color: "#f5f5ef",
+        icons: [{ src: "/brand.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+      });
+      this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: JSON.stringify(manifest, null, 2) });
+    },
+  }],
   server: { port: 4173 },
   preview: { port: 4173 },
   test: {

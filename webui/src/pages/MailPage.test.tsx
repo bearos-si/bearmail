@@ -328,7 +328,7 @@ describe("mail list", () => {
     } as unknown as ReturnType<typeof useApp>);
 
     render(<Router><MailPage /></Router>);
-    expect(await screen.findByRole("heading", { name: "Nothing here" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No messages" })).toBeInTheDocument();
     expect(screen.queryByText(/Loading messages/)).not.toBeInTheDocument();
     expect(request).not.toHaveBeenCalled();
   });
@@ -455,8 +455,9 @@ describe("mail list", () => {
     } as unknown as ReturnType<typeof useApp>);
 
     render(<Router><MailPage /></Router>);
-    expect(await screen.findByRole("heading", { name: "Mail could not be loaded" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Couldn’t load messages" })).toBeInTheDocument();
     expect(screen.getByText("Load failed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry loading mail" })).toBeInTheDocument();
     expect(screen.queryByText(/Loading messages/)).not.toBeInTheDocument();
     expect(notify).toHaveBeenCalledWith("Load failed", "error");
   });

@@ -87,6 +87,12 @@ export function RecipientField({ id, value, onChange, suggestions, onSearch, pla
             setOpen(false);
             return;
           }
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            if (visible && matches[highlighted]) choose(matches[highlighted]);
+            else inputRef.current?.closest("form")?.querySelector<HTMLInputElement>(id === "compose-to" ? "#compose-cc" : "#compose-subject")?.focus();
+            return;
+          }
           if (!visible) return;
           if (event.key === "ArrowDown") {
             event.preventDefault();
@@ -94,10 +100,6 @@ export function RecipientField({ id, value, onChange, suggestions, onSearch, pla
           } else if (event.key === "ArrowUp") {
             event.preventDefault();
             setActive((current) => (current - 1 + matches.length) % matches.length);
-          } else if (event.key === "Enter") {
-            event.preventDefault();
-            const sender = matches[highlighted];
-            if (sender) choose(sender);
           }
         }}
       />

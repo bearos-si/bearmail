@@ -2,6 +2,7 @@ import { CalendarDays, CircleUserRound, Inbox, LogOut, MailPlus, RefreshCw, Sear
 import type { ReactNode } from "react";
 import { useApp } from "../app-context";
 import { NavLink, useNavigate } from "../router";
+import { brandIconPath } from "../config";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { config, client, mailboxes, username, online, lastSync, loadingData, refresh, logout, toasts } = useApp();
@@ -12,7 +13,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="Primary navigation">
-        <div className="brand"><img className="brand-mark" src="/icon.svg" alt="" /><span>{config?.appName}</span></div>
+        <div className="brand"><img className="brand-mark" src={brandIconPath} alt="" /><span>{config?.appName}</span></div>
         {client?.has("urn:ietf:params:jmap:submission") && <NavLink to="/mail/compose" className="compose-nav"><MailPlus size={19} /> Compose</NavLink>}
         <nav>
           <NavLink to="/mail"><Inbox size={18} /> Mail{unreadMail ? <b className="unread-count" aria-label={`${unreadMail} unread`}>{formatUnread(unreadMail)}</b> : null}</NavLink>

@@ -21,7 +21,7 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
   const replyAll = locationState?.replyAll;
   const forward = locationState?.forward;
   const focusReplyBody = Boolean(reply && !forward && !routeDraftId);
-  const { client, mailboxes, identities, notify } = useApp();
+  const { client, config, mailboxes, identities, notify } = useApp();
   const navigate = useNavigate();
   const identity = identities[0];
   const { suggestions, searchSenders } = useSenderDirectory(client, mailboxes, identity?.email);
@@ -63,6 +63,8 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
     subject: forward ? forwardSubject(forward.subject) : reply ? replySubject(reply.subject) : "",
     body: seededBody,
     htmlBody: seededHtml,
+    inReplyTo: !forward ? reply?.messageId : undefined,
+    references: !forward && reply ? [...new Set([...(reply.references ?? reply.inReplyTo ?? []), ...(reply.messageId ?? [])])] : undefined,
   }));
   const [attachments, setAttachments] = useState<DraftAttachment[]>(() =>
     forward && !routeDraftId ? downloadableAttachments(forward) : [],
@@ -104,6 +106,8 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
         subject: email.subject ?? "",
         body: loaded.body,
         htmlBody: loaded.htmlBody,
+        inReplyTo: email.inReplyTo,
+        references: email.references,
       };
       const storedAttachments = downloadableAttachments(email);
       snapshot.current = draftFingerprint(next, storedAttachments);
@@ -195,6 +199,11 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
     event.preventDefault();
     if (!client || !identity || !draftMailbox || !sentMailbox || sending) return;
     if (!input.to.trim()) { notify("Add at least one recipient.", "error"); return; }
+    const missing = [
+      ...(!input.subject.trim() ? ["a subject"] : []),
+      ...(!input.body.trim() && !input.htmlBody?.match(/<img\b/i) ? ["a message body"] : []),
+    ];
+    if (missing.length && !confirm(`This email has no ${missing.join(" or ")}. Send it anyway?`)) return;
     if (autosaveTimer.current) {
       window.clearTimeout(autosaveTimer.current);
       autosaveTimer.current = null;
@@ -210,15 +219,15 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
     } catch (error) { notify(error instanceof Error ? error.message : "Message could not be sent. Your draft is safe.", "error"); setSending(false); }
   };
 
+  useEffect(() => { document.title = `Compose — ${config?.appName ?? "Mail"}`; }, [config?.appName]);
+
   if (!identity || !draftMailbox || !sentMailbox) return <div className="empty-state"><FileText size={38} /><h2>Sending is unavailable</h2><p>This account needs a sending identity, a Drafts mailbox, and a Sent mailbox.</p></div>;
   return (
     <form className="compose-page" onSubmit={submit}>
       <header className="compose-header">
         <button type="button" className="icon-text-button" onClick={close}><ArrowLeft size={18} /> Close</button>
         <div>
-          <span className={`save-state ${saveState}`}>{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved to Drafts" : saveState === "error" ? "Save failed" : "Unsaved"}</span>
-          <button type="button" className="secondary-button" onClick={() => void saveManually()} disabled={sending || saveState === "saving"}><Save size={17} /> {saveState === "saving" ? "Saving…" : "Save draft"}</button>
-          <button className="primary-button" disabled={sending}><Send size={17} /> {sending ? "Sending…" : "Send"}</button>
+          {!sending && <span className={`save-state ${saveState}`} role="status">{saveState === "saving" ? "Saving draft…" : saveState === "saved" ? "Saved to Drafts" : saveState === "error" ? "Save failed" : "Unsaved"}</span>}
         </div>
       </header>
       <div className="compose-sheet">
@@ -226,7 +235,7 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
         <label className="compose-field"><span>From</span><input disabled value={`${identity.name} <${identity.email}>`} /></label>
         <div className="compose-field"><label htmlFor="compose-to">To</label><RecipientField id="compose-to" autoFocus={!focusReplyBody} required placeholder="name@example.com" value={input.to} onChange={(value) => update("to", value)} suggestions={suggestions} onSearch={searchSenders} /></div>
         <div className="compose-field"><label htmlFor="compose-cc">Cc</label><RecipientField id="compose-cc" placeholder="Optional" value={input.cc ?? ""} onChange={(value) => update("cc", value)} suggestions={suggestions} onSearch={searchSenders} /></div>
-        <label className="compose-field"><span>Subject</span><input placeholder="Subject" value={input.subject} onChange={(event) => update("subject", event.target.value)} /></label>
+        <label className="compose-field"><span>Subject</span><input id="compose-subject" placeholder="Subject" value={input.subject} onChange={(event) => update("subject", event.target.value)} /></label>
         <RichTextEditor
           ref={editorRef}
           className="compose-editor"
@@ -244,8 +253,8 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
           </span>;
         })}</div>}
         <div className="compose-action-toolbar" role="toolbar" aria-label="Compose actions">
-          <button className="primary-button" disabled={sending}><Send size={17} /> {sending ? "Sending…" : "Send"}</button>
-          <button type="button" className="secondary-button" onClick={() => void saveManually()} disabled={sending || saveState === "saving"}><Save size={17} /> {saveState === "saving" ? "Saving…" : "Save draft"}</button>
+          <button type="submit" className="primary-button" disabled={sending}><Send size={17} /> {sending ? "Sending…" : "Send"}</button>
+          <button type="button" className="secondary-button" onClick={() => void saveManually()} disabled={sending || saveState === "saving"}><Save size={17} /> Save draft</button>
           <button type="button" className="secondary-button" onClick={() => attachInput.current?.click()}><Paperclip size={17} /> Attach files</button>
           <button type="button" className="secondary-button" onClick={() => pictureInput.current?.click()}><ImageIcon size={17} /> Add pictures</button>
           <button type="button" className="discard-button" onClick={() => void discard()}><Trash2 size={17} /> Discard</button>

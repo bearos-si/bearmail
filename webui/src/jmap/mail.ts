@@ -233,13 +233,30 @@ export async function getEmail(client: JmapClient, id: string): Promise<Email> {
   const result = await client.call<GetResult<Email>>(CAPABILITIES.mail, "Email/get", {
     accountId: client.mailAccountId,
     ids: [id],
-    properties: ["id", "blobId", "threadId", "mailboxIds", "keywords", "receivedAt", "sentAt", "from", "to", "cc", "subject", "preview", "hasAttachment", "textBody", "htmlBody", "attachments", "bodyValues"],
+    properties: ["id", "blobId", "threadId", "messageId", "inReplyTo", "references", "mailboxIds", "keywords", "receivedAt", "sentAt", "from", "to", "cc", "subject", "preview", "hasAttachment", "textBody", "htmlBody", "attachments", "bodyValues"],
     fetchTextBodyValues: true,
     fetchHTMLBodyValues: true,
     maxBodyValueBytes: 2_000_000,
   });
   if (!result.list[0]) throw new JmapError("This message no longer exists.", "notFound");
   return result.list[0];
+}
+
+export async function getConversation(client: JmapClient, threadId: string): Promise<Email[]> {
+  const thread = await client.call<GetResult<{ emailIds: string[] }>>(CAPABILITIES.mail, "Thread/get", {
+    accountId: client.mailAccountId, ids: [threadId],
+  });
+  const ids = thread.list[0]?.emailIds ?? [];
+  if (ids.length < 2) return [];
+  const result = await client.call<GetResult<Email>>(CAPABILITIES.mail, "Email/get", {
+    accountId: client.mailAccountId, ids: ids.slice(-50),
+    properties: ["id", "mailboxIds", "keywords", "receivedAt", "sentAt", "from", "subject", "preview"],
+  });
+  const byId = new Map(result.list.map((message) => [message.id, message]));
+  return ids.flatMap((id) => {
+    const message = byId.get(id);
+    return message && !message.keywords?.$draft ? [message] : [];
+  });
 }
 
 export function isCalendarInvitationPart(part: EmailBodyPart): boolean {
@@ -451,6 +468,10 @@ function draftAddresses(value = ""): EmailAddress[] {
   });
 }
 
+function messageIds(values: string[] | undefined): string[] {
+  return (values ?? []).map((value) => value.replace(/^<|>$/g, "")).filter((value) => /^[^<>\s]+@[^<>\s]+$/.test(value)).slice(-30);
+}
+
 function mimeHeaders(input: DraftInput, identity: Identity): string[] {
   const headers = [
     `From: ${cleanHeader(identity.name)} <${cleanHeader(identity.email)}>`,
@@ -458,6 +479,10 @@ function mimeHeaders(input: DraftInput, identity: Identity): string[] {
   ];
   if (input.cc) headers.push(`Cc: ${parseAddresses(input.cc).join(", ")}`);
   if (input.bcc) headers.push(`Bcc: ${parseAddresses(input.bcc).join(", ")}`);
+  const parents = messageIds(input.inReplyTo);
+  const references = messageIds(input.references);
+  if (parents.length) headers.push(`In-Reply-To: ${parents.map((id) => `<${id}>`).join("\r\n ")}`);
+  if (references.length) headers.push(`References: ${references.map((id) => `<${id}>`).join("\r\n ")}`);
   headers.push(`Subject: ${cleanHeader(input.subject)}`, "MIME-Version: 1.0");
   return headers;
 }
@@ -690,6 +715,8 @@ async function createAttachedDraft(
           ...(cc.length ? { cc } : {}),
           ...(bcc.length ? { bcc } : {}),
           subject: cleanHeader(input.subject),
+          ...(input.inReplyTo?.length ? { "header:In-Reply-To:asMessageIds": messageIds(input.inReplyTo) } : {}),
+          ...(input.references?.length ? { "header:References:asMessageIds": messageIds(input.references) } : {}),
           bodyStructure,
           ...(Object.keys(bodyValues).length ? { bodyValues } : {}),
         },

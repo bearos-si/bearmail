@@ -7,16 +7,22 @@ import { CalendarPage } from "./pages/CalendarPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { AppShell } from "./components/AppShell";
 import { useNavigate, useNavigationEntry, usePath } from "./router";
+import { brandIconPath } from "./config";
 import { useEffect } from "react";
 
 export default function App() {
   const { config, client, sessionReady } = useApp();
   const path = usePath();
   const navigationEntry = useNavigationEntry();
-  if (!config || !sessionReady) return <div className="boot"><img className="brand-mark" src="/icon.svg" alt="" /><span>Opening your workspace…</span></div>;
+  useEffect(() => {
+    if (!client) return;
+    const title = path === "/calendar" ? "Calendar" : path === "/settings" ? "Settings" : path === "/diagnostics" ? "Diagnostics" : "";
+    if (title) document.title = `${title} — ${config?.appName ?? "Mail"}`;
+  }, [client, config?.appName, path]);
+  if (!config || !sessionReady) return <div className="boot" role="status"><img className="brand-mark" src={brandIconPath} alt="" /><span>Opening webmail…</span></div>;
   if (!client) return <ConnectionPage />;
   let page;
-  if (path.startsWith("/mail/message/")) page = <MessagePage emailId={decodeURIComponent(path.slice("/mail/message/".length))} />;
+  if (path.startsWith("/mail/message/")) page = <MessagePage key={path} emailId={decodeURIComponent(path.slice("/mail/message/".length))} />;
   else if (path.startsWith("/mail/compose")) page = <ComposePage key={navigationEntry} draftId={decodeURIComponent(path.split("/")[3] ?? "")} />;
   else if (path === "/calendar") page = <CalendarPage />;
   else if (path === "/search") page = <MailPage autoFocusSearch />;

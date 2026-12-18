@@ -64,6 +64,21 @@ describe("marking a message read", () => {
     expect(screen.getByRole("heading", { name: "Unread note" })).toBeInTheDocument();
     expect(refreshMailboxes).not.toHaveBeenCalled();
   });
+
+  it("shows related messages without marking them read and skips the remote-image banner for lazy placeholders", async () => {
+    const current = { ...unread, threadId: "thread-a", keywords: { $seen: true }, htmlBody: [{ partId: "html" }],
+      bodyValues: { html: { value: '<p>Message</p><!-- <img src="https://example.test/x"> --><img data-src="https://example.test/lazy">' } } };
+    const older = { ...unread, id: "older-1", subject: "Earlier email", from: [{ name: "Sender" }] };
+    const call = vi.fn()
+      .mockResolvedValueOnce({ list: [current] })
+      .mockResolvedValueOnce({ list: [{ emailIds: [older.id, current.id] }] })
+      .mockResolvedValueOnce({ list: [current, older] });
+    mockReader(call);
+    render(<Router><MessagePage emailId={current.id} /></Router>);
+    expect(await screen.findByRole("button", { name: /Earlier email/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Remote images are blocked/ })).not.toBeInTheDocument();
+    expect(call.mock.calls.map((args) => args[1])).toEqual(["Email/get", "Thread/get", "Email/get"]);
+  });
 });
 
 describe("message attachments", () => {

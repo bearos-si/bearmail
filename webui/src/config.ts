@@ -1,17 +1,20 @@
 import type { RuntimeConfig } from "./types";
 
+export const hostedWebmail = import.meta.env.BASE_URL.startsWith("/mtnmail");
+export const brandIconPath = hostedWebmail ? "/brand.svg" : `${import.meta.env.BASE_URL}icon.svg`;
+
 export const defaultConfig: RuntimeConfig = {
-  appName: "BearMail",
-  defaultServerUrl: "",
-  allowCustomServers: true,
+  appName: hostedWebmail ? "MTNMail" : "BearMail",
+  defaultServerUrl: hostedWebmail ? "https://mtnemail.org" : "",
+  allowCustomServers: !hostedWebmail,
   allowBasicAuth: true,
-  allowOAuth: true,
+  allowOAuth: !hostedWebmail,
   pollIntervalSeconds: 30,
 };
 
 export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
   try {
-    const response = await fetch("/config.json", { cache: "no-store" });
+    const response = await fetch(`${import.meta.env.BASE_URL}config.json`, { cache: "no-store" });
     if (!response.ok) return defaultConfig;
     return { ...defaultConfig, ...(await response.json()) };
   } catch {
