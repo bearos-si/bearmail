@@ -23,9 +23,9 @@ async function showConnect(page, server) {
 }
 
 async function passwordLogin(page, password = testPassword) {
-    await page.getByRole('textbox', { name: 'Email or account name' }).fill(testUser);
-    await page.getByLabel('Password or app password').fill(password);
-    await page.getByRole('button', { name: 'Connect with password' }).click();
+    await page.getByRole('textbox', { name: 'Address', exact: true }).fill(testUser);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Open mailbox', exact: true }).click();
 }
 
 async function openInbox(page, server) {
@@ -54,7 +54,7 @@ test('password login reports a failure, opens Inbox after correction, and clears
     await page.getByRole('main').getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/connect$/);
     await page.goto(`${server.origin}/mail`);
-    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your address', exact: true })).toBeVisible();
     expect(operations(server, 'Mailbox/get').length).toBeGreaterThan(0);
 });
 
@@ -101,7 +101,7 @@ test('deletes selected messages together and lists them in Trash @mobile @releas
     await page.getByRole('checkbox', { name: 'Select all messages' }).check();
     await page.getByRole('toolbar', { name: 'Selected messages' }).getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.getByText('Moved 2 messages to Trash', { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Nothing here' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your inbox is empty', exact: true })).toBeVisible();
     expect(operations(server, 'Email/set')).toEqual([{
         accountId: 'ada',
         update: { report: { mailboxIds: { trash: true } }, invite: { mailboxIds: { trash: true } } },
@@ -117,9 +117,10 @@ test('mail query failure can be retried', async ({ page, server }) => {
     server.controls.failMailQuery = true;
     await showConnect(page, server);
     await passwordLogin(page);
-    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    const retry = page.getByRole('button', { name: 'Retry loading mail', exact: true });
+    await expect(retry).toBeVisible();
     server.controls.failMailQuery = false;
-    await page.getByRole('button', { name: 'Try again' }).click();
+    await retry.click();
     await expect(page.getByText(report, { exact: true })).toBeVisible();
 });
 

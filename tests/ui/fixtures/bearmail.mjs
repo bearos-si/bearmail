@@ -258,6 +258,16 @@ export async function mockBearMail(page, { messageCount = 2, availableCapabiliti
                             args,
                         );
                     }
+                    case 'Thread/get': {
+                        const threads = new Map();
+                        const ordered = [...emails.values()].sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
+                        for (const { id, threadId } of ordered) {
+                            const thread = threads.get(threadId) ?? { id: threadId, emailIds: [] };
+                            thread.emailIds.push(id);
+                            threads.set(threadId, thread);
+                        }
+                        return list(threads.values(), ids);
+                    }
                     case 'Email/get':
                         return list(emails.values(), ids);
                     case 'Email/set':
