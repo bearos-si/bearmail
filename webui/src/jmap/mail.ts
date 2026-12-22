@@ -233,7 +233,7 @@ export async function getEmail(client: JmapClient, id: string): Promise<Email> {
   const result = await client.call<GetResult<Email>>(CAPABILITIES.mail, "Email/get", {
     accountId: client.mailAccountId,
     ids: [id],
-    properties: ["id", "blobId", "threadId", "messageId", "inReplyTo", "references", "mailboxIds", "keywords", "receivedAt", "sentAt", "from", "to", "cc", "subject", "preview", "hasAttachment", "textBody", "htmlBody", "attachments", "bodyValues"],
+    properties: ["id", "blobId", "threadId", "messageId", "inReplyTo", "references", "mailboxIds", "keywords", "receivedAt", "sentAt", "from", "replyTo", "to", "cc", "subject", "preview", "hasAttachment", "textBody", "htmlBody", "attachments", "bodyValues"],
     fetchTextBodyValues: true,
     fetchHTMLBodyValues: true,
     maxBodyValueBytes: 2_000_000,

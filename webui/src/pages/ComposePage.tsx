@@ -18,7 +18,9 @@ interface ComposeState { replyTo?: Email; replyAll?: boolean; forward?: Email }
 export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
   const locationState = useLocationState<ComposeState>();
   const reply = locationState?.replyTo;
+  const replyAddresses = reply?.replyTo?.length ? reply.replyTo : reply?.from ?? [];
   const replyAll = locationState?.replyAll;
+  const replyRecipients = replyAll ? [...replyAddresses, ...(reply?.to ?? [])] : replyAddresses;
   const forward = locationState?.forward;
   const focusReplyBody = Boolean(reply && !forward && !routeDraftId);
   const { client, config, mailboxes, identities, notify } = useApp();
@@ -58,7 +60,7 @@ export function ComposePage({ draftId: routeDraftId }: { draftId?: string }) {
     [forward, identity, reply],
   );
   const [input, setInput] = useState<DraftInput>(() => ({
-    to: forward ? "" : reply ? (replyAll ? [...(reply.from ?? []), ...(reply.to ?? [])] : reply.from ?? []).map((item) => item.email).filter(Boolean).join(", ") : "",
+    to: forward ? "" : replyRecipients.map((item) => item.email).filter(Boolean).join(", "),
     cc: forward ? "" : replyAll ? reply?.cc?.map((item) => item.email).filter(Boolean).join(", ") : "",
     subject: forward ? forwardSubject(forward.subject) : reply ? replySubject(reply.subject) : "",
     body: seededBody,

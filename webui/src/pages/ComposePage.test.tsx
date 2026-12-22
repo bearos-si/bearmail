@@ -118,6 +118,7 @@ describe("compose page", () => {
         keywords: {},
         receivedAt: "2026-08-20T12:00:00Z",
         from: [{ name: "Bob", email: "bob@example.test" }],
+        replyTo: [{ email: "replies@example.test" }],
         subject: "Hello",
         preview: "Hi there",
         textBody: [{ partId: "text" }],
@@ -133,7 +134,7 @@ describe("compose page", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
     const reply = await readBlob(upload.mock.calls[0][1]);
-    expect(reply).toContain("bob@example.test");
+    expect(reply).toContain("To: replies@example.test\r\n");
     expect(reply).toContain("Re: Hello");
     expect(reply).toContain("In-Reply-To: <hello@example.test>");
     expect(reply).toContain("References: <original@example.test>\r\n <hello@example.test>");

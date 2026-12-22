@@ -82,6 +82,7 @@ export interface Email {
   receivedAt: string;
   sentAt?: string;
   from?: EmailAddress[];
+  replyTo?: EmailAddress[] | null;
   to?: EmailAddress[];
   cc?: EmailAddress[];
   bcc?: EmailAddress[];
