@@ -29,6 +29,35 @@ export function stripExternalRsvpLinks(document_: ParentNode): void {
   }
 }
 
+function hasValidRemoteSource(source: string): boolean {
+  try {
+    return Boolean(new URL(source, "https://invalid.example").hostname);
+  } catch {
+    return false;
+  }
+}
+
+function imageSize(image: HTMLImageElement, dimension: "width" | "height"): number | null {
+  const value = image.style[dimension] || image.getAttribute(dimension) || "";
+  const match = /^(\d*\.?\d+)([a-z%]*)$/i.exec(value.trim());
+  if (!match) return null;
+  const size = Number(match[1]);
+  return size === 0 || !match[2] || match[2].toLowerCase() === "px" ? size : null;
+}
+
+function isHiddenImage(image: HTMLImageElement): boolean {
+  const width = imageSize(image, "width");
+  const height = imageSize(image, "height");
+  // A one-pixel image is typically a tracking beacon.
+  if (width === 0 || height === 0 || (width !== null && height !== null && width <= 1 && height <= 1)) return true;
+  for (let element: HTMLElement | null = image; element; element = element.parentElement) {
+    const { display, visibility, opacity } = element.style;
+    if (element.hidden || display === "none" || visibility === "hidden" || visibility === "collapse"
+      || (opacity !== "" && Number.parseFloat(opacity) === 0)) return true;
+  }
+  return false;
+}
+
 export function sanitizeEmailHtml(
   rawHtml: string,
   options: { allowImages: boolean; stripExternalRsvp?: boolean },
@@ -43,11 +72,20 @@ export function sanitizeEmailHtml(
     link.rel = "noopener noreferrer";
   });
   if (options.stripExternalRsvp) stripExternalRsvpLinks(fragment);
-  const remote = [...fragment.querySelectorAll("img[src]")].filter((image) => /^(https?:)?\/\//i.test(image.getAttribute("src")?.trim() ?? ""));
-  if (!options.allowImages) remote.forEach((image) => image.remove());
+  let hasRemoteImages = false;
+  for (const image of fragment.querySelectorAll<HTMLImageElement>("img[src]")) {
+    const source = image.getAttribute("src")?.trim() ?? "";
+    if (!/^(https?:)?\/\//i.test(source)) continue;
+    if (!hasValidRemoteSource(source) || isHiddenImage(image)) {
+      image.remove();
+      continue;
+    }
+    hasRemoteImages = true;
+    if (!options.allowImages) image.remove();
+  }
   const template = document.createElement("template");
   template.content.append(fragment);
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${options.allowImages ? "https: http: data: cid:" : "data: cid:"}; style-src 'unsafe-inline'; font-src 'none'; base-uri 'none'; form-action 'none'">`;
   const style = `<style>body{margin:0;color:#273640;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}a{color:#0d7068}img{max-width:100%;height:auto}blockquote{border-left:3px solid #d9dfe1;margin-left:0;padding-left:16px;color:#64737c}</style>`;
-  return { html: `<!doctype html><html><head>${csp}${style}</head><body>${template.innerHTML}</body></html>`, hasRemoteImages: remote.length > 0 };
+  return { html: `<!doctype html><html><head>${csp}${style}</head><body>${template.innerHTML}</body></html>`, hasRemoteImages };
 }

@@ -65,9 +65,9 @@ describe("marking a message read", () => {
     expect(refreshMailboxes).not.toHaveBeenCalled();
   });
 
-  it("shows related messages without marking them read and skips the remote-image banner for lazy placeholders", async () => {
+  it("shows related messages without marking them read and hides the image banner for nonvisible images", async () => {
     const current = { ...unread, threadId: "thread-a", keywords: { $seen: true }, htmlBody: [{ partId: "html" }],
-      bodyValues: { html: { value: '<p>Message</p><!-- <img src="https://example.test/x"> --><img data-src="https://example.test/lazy">' } } };
+      bodyValues: { html: { value: '<p>Message</p><!-- <img src="https://example.test/x"> --><img data-src="https://example.test/lazy"><img src="https://example.test/pixel" width="1" height="1">' } } };
     const older = { ...unread, id: "older-1", subject: "Earlier email", from: [{ name: "Sender" }] };
     const call = vi.fn()
       .mockResolvedValueOnce({ list: [current] })

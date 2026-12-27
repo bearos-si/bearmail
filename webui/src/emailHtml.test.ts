@@ -24,4 +24,29 @@ describe("email HTML sanitizer", () => {
     expect(html).not.toContain(">Yes<");
     expect(html).toContain("https://meet.google.com/abc-defg-hij");
   });
+
+  it.each([
+    '<p>A plain note.</p>',
+    '<p><a href="https://example.test">An ordinary link</a></p>',
+    '<img src="https://example.test/pixel" width="1" height="1">',
+    '<img src="https://example.test/pixel" style="width: 1px; height: 1px">',
+    '<img src="https://example.test/hidden" style="width: 0%; height: 22px">',
+    '<img src="https://example.test/hidden" style="visibility: hidden">',
+    '<div hidden><img src="https://example.test/hidden"></div>',
+    '<div style="display: none"><img src="https://example.test/hidden"></div>',
+    '<img src="https://">',
+    '<img src="data:image/png;base64,QQ==">',
+  ])("reports no loadable remote images for %s", (message) => {
+    expect(sanitizeEmailHtml(message, { allowImages: false }).hasRemoteImages).toBe(false);
+  });
+
+  it("loads visible remote images on request while keeping tracking pixels out of the message", () => {
+    const message = '<img src="//example.test/photo" width="320" height="200"><img src="https://example.test/pixel" width="1" height="1">';
+    const blocked = sanitizeEmailHtml(message, { allowImages: false });
+    const allowed = sanitizeEmailHtml(message, { allowImages: true });
+    expect(blocked.hasRemoteImages).toBe(true);
+    expect(blocked.html).not.toContain("//example.test/photo");
+    expect(allowed.html).toContain("//example.test/photo");
+    expect(allowed.html).not.toContain("https://example.test/pixel");
+  });
 });
