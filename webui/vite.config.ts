@@ -13,7 +13,8 @@ export default defineConfig({
       ? html.replace('<html lang="en">', '<html lang="en" data-product="mtnmail">')
         .replace("<title>BearMail</title>", "<title>MTNMail</title>")
         .replace('content="#f5f5f7"', 'content="#f5f5ef"')
-        .replace(/href="[^"]*icon\.svg"/, 'href="/brand.svg"') : html,
+        .replace(/<link rel="icon" href="[^"]*icon\.svg"[^>]*>/,
+          '<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />\n    <link rel="icon" href="/brand.svg" type="image/svg+xml" sizes="any" />') : html,
     generateBundle() {
       if (!hostedWebmail) return;
       const manifest = JSON.parse(readFileSync(new URL("./public/manifest.webmanifest", import.meta.url), "utf8"));
