@@ -82,6 +82,8 @@ export async function discoverSession(serverInput: string, auth: AuthProvider): 
   const origin = normalizeServerUrl(serverInput);
   const options: RequestInit = {
     headers: { Authorization: auth.header(), Accept: "application/json" },
+    // Use the supplied Authorization header and let webmail handle any 401.
+    credentials: "omit",
     cache: "no-store",
   };
   // WebKit drops Authorization while following the /.well-known/jmap redirect.

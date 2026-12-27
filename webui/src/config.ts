@@ -3,6 +3,12 @@ import type { RuntimeConfig } from "./types";
 export const hostedWebmail = import.meta.env.BASE_URL.startsWith("/mtnmail");
 export const brandIconPath = hostedWebmail ? "/brand.svg" : `${import.meta.env.BASE_URL}icon.svg`;
 
+export function linkedMailboxAddress(): string {
+  if (!hostedWebmail) return "";
+  const address = new URLSearchParams(location.search).get("address")?.trim() ?? "";
+  return address.length <= 254 ? address : "";
+}
+
 export const defaultConfig: RuntimeConfig = {
   appName: hostedWebmail ? "MTNMail" : "BearMail",
   defaultServerUrl: hostedWebmail ? "https://mtnemail.org" : "",

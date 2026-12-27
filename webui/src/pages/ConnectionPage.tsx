@@ -2,16 +2,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, CalendarCheck2, Check, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Server, ShieldCheck } from "lucide-react";
 import { useApp } from "../app-context";
 import { useNavigate } from "../router";
-import { brandIconPath, hostedWebmail } from "../config";
+import { brandIconPath, hostedWebmail, linkedMailboxAddress } from "../config";
 import { JmapError } from "../jmap/client";
 
 export function ConnectionPage() {
   const { config, serverOrigin, username: rememberedUsername, connect, connectOAuth, oauthError } = useApp();
   const [server, setServer] = useState(serverOrigin || config?.defaultServerUrl || "");
-  const [username, setUsername] = useState(() => {
-    const address = hostedWebmail && new URLSearchParams(location.search).get("address");
-    return address && address.length <= 254 ? address : rememberedUsername;
-  });
+  const [username, setUsername] = useState(() => linkedMailboxAddress() || rememberedUsername);
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [busy, setBusy] = useState(false);

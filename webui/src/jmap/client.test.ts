@@ -50,6 +50,7 @@ describe("JMAP session URLs", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("https://mail.example.test/jmap/session");
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Basic abc");
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("omit");
   });
 
   it("uses well-known discovery only when the session URL is missing", async () => {

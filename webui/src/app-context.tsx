@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadRuntimeConfig } from "./config";
+import { linkedMailboxAddress, loadRuntimeConfig } from "./config";
 import { BasicAuthProvider, BearerAuthProvider, JmapClient, JmapError, discoverSession } from "./jmap/client";
 import { getCalendars, getParticipantIdentities } from "./jmap/calendar";
 import { getIdentities, getMailboxes } from "./jmap/mail";
@@ -179,6 +179,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             return;
           }
         }
+        // A mailbox link starts sign-in for that address even if webmail has a saved session.
+        if (linkedMailboxAddress()) return;
         const stored = loadStoredAuth();
         if (!stored) return;
         if (stored.type === "basic") {
