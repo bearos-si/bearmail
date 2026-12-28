@@ -15,9 +15,7 @@ export default defineConfig({
         .replace('content="#f5f5f7"', 'content="#f5f5ef"')
         .replace(/<link rel="icon" href="[^"]*icon\.svg"[^>]*>/,
           [
-            '<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48 64x64" />',
-            '<link rel="icon" href="/favicon-32.png?v=2" type="image/png" sizes="32x32" />',
-            '<link rel="icon" href="/brand.svg" type="image/svg+xml" sizes="any" />',
+            '<link rel="icon" href="/favicon.png" type="image/png" sizes="32x32" />',
             '<link rel="mask-icon" href="/safari-pinned-tab.svg" color="#194d3c" />',
           ].join("\n    ")) : html,
     generateBundle() {
