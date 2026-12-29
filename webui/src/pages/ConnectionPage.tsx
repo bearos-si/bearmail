@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, CalendarCheck2, Check, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Server, ShieldCheck } from "lucide-react";
 import { useApp } from "../app-context";
-import { useNavigate } from "../router";
+import { useNavigate, usePath } from "../router";
 import { brandIconPath, hostedWebmail, linkedMailboxAddress } from "../config";
 import { JmapError } from "../jmap/client";
 
@@ -14,6 +14,7 @@ export function ConnectionPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(oauthError);
   const navigate = useNavigate();
+  const path = usePath();
   useEffect(() => { document.title = `${config?.appName ?? "Mail"} — Sign in`; }, [config]);
 
   const submit = async (event: FormEvent) => {
@@ -21,7 +22,7 @@ export function ConnectionPage() {
     setBusy(true); setError("");
     try {
       await connect(config?.allowCustomServers ? server : config?.defaultServerUrl || server, username, password);
-      navigate("/mail");
+      if (!hostedWebmail || path !== "/settings") navigate("/mail");
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Could not open the mailbox. Try again.";
       setError(hostedWebmail && reason instanceof JmapError && reason.type === "authenticationFailed"

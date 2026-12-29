@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, KeyRound, LogOut, Moon, RefreshCw, Server, Sun, Trash2 } from "lucide-react";
 import { useApp } from "../app-context";
+import { hostedWebmail } from "../config";
+import { createMcpKey, listMcpKeys, revokeMcpKey, type MailboxKey } from "../mtnmailKeys";
 import { changeAccountPassword, validateNewPassword } from "../jmap/account";
 import { createAccountApiKey, listAccountApiKeys, revokeAccountApiKey, type AccountApiKey } from "../jmap/apiKeys";
 import { RichTextEditor } from "../components/RichTextEditor";
@@ -54,7 +56,8 @@ export function SettingsPage({ diagnostics = false }: { diagnostics?: boolean })
           </div>
         </section>
         {!diagnostics && <PasswordSettings />}
-        {!diagnostics && <ApiKeySettings />}
+        {!diagnostics && hostedWebmail && <ApiKeySettings key={`mcp-${username}`} kind="mcp" />}
+        {!diagnostics && client.has(CAPABILITIES.stalwart) && <ApiKeySettings key={username} kind={hostedWebmail ? "legacy" : "mail"} />}
         {!diagnostics && <SignatureSettings />}
         {diagnostics && <section>
           <h2>What this mailbox includes</h2>
@@ -128,9 +131,13 @@ function formatWhen(value?: string | null): string | null {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
-function ApiKeySettings() {
-  const { client, notify, config } = useApp();
-  const [keys, setKeys] = useState<AccountApiKey[]>([]);
+function ApiKeySettings({ kind }: { kind: "mail" | "mcp" | "legacy" }) {
+  const { client, notify, config, username } = useApp();
+  const mcp = kind === "mcp";
+  const legacy = kind === "legacy";
+  const [keys, setKeys] = useState<MailboxKey[]>([]);
+  const [locked, setLocked] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -138,49 +145,45 @@ function ApiKeySettings() {
   const [revealed, setRevealed] = useState<{ id: string; description: string; secret: string } | null>(null);
   const listRequest = useRef(0);
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     if (!client) return;
     const request = ++listRequest.current;
-    const next = await listAccountApiKeys(client);
-    if (request === listRequest.current) setKeys(next);
-  };
+    setLoading(true);
+    setLoadError("");
+    try {
+      const next = mcp ? await listMcpKeys(client) : { keys: await listAccountApiKeys(client), locked: false };
+      if (request !== listRequest.current) return;
+      setKeys(next.keys);
+      setLocked(next.locked);
+      if (next.locked) setRevealed(null);
+    } catch (error) {
+      if (request === listRequest.current) setLoadError(error instanceof Error ? error.message : "API keys could not be loaded.");
+    } finally {
+      if (request === listRequest.current) setLoading(false);
+    }
+  }, [client, mcp]);
 
   useEffect(() => {
-    if (!client?.has(CAPABILITIES.stalwart)) return;
-    let cancelled = false;
-    setLoading(true);
-    const request = ++listRequest.current;
-    listAccountApiKeys(client)
-      .then((next) => {
-        if (!cancelled && request === listRequest.current) setKeys(next);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled && request === listRequest.current) {
-          notify(error instanceof Error ? error.message : "API keys could not be loaded.", "error");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, notify]);
+    void reload();
+    return () => { ++listRequest.current; };
+  }, [reload]);
 
-  if (!client?.has(CAPABILITIES.stalwart)) return null;
+  useEffect(() => {
+    if (mcp && window.location.hash === "#api-keys") {
+      document.getElementById("api-keys")?.scrollIntoView({ block: "start" });
+    }
+  }, [mcp]);
+
+  if (!client || (legacy && !keys.length && !loadError)) return null;
 
   const generate = async () => {
     setCreating(true);
     try {
-      const created = await createAccountApiKey(client, description);
+      const created = mcp ? await createMcpKey(client, description) : await createAccountApiKey(client, description);
       setRevealed({ id: created.id, description: description.trim(), secret: created.secret });
       setDescription("");
       notify("API key created. Copy it now.", "success");
-      try {
-        await reload();
-      } catch (error) {
-        notify(error instanceof Error ? error.message : "API keys could not be loaded.", "error");
-      }
+      await reload();
     } catch (error) {
       notify(error instanceof Error ? error.message : "The API key could not be created.", "error");
     } finally {
@@ -202,14 +205,11 @@ function ApiKeySettings() {
     if (!window.confirm(`Revoke “${key.description}”? Tools using this key will stop working.`)) return;
     setRevokingId(key.id);
     try {
-      await revokeAccountApiKey(client, key.id);
+      if (mcp) await revokeMcpKey(client, key.id);
+      else await revokeAccountApiKey(client, key.id);
       if (revealed?.id === key.id) setRevealed(null);
       notify("API key revoked", "success");
-      try {
-        await reload();
-      } catch (error) {
-        notify(error instanceof Error ? error.message : "API keys could not be loaded.", "error");
-      }
+      await reload();
     } catch (error) {
       notify(error instanceof Error ? error.message : "The API key could not be revoked.", "error");
     } finally {
@@ -218,17 +218,24 @@ function ApiKeySettings() {
   };
 
   return (
-    <section className="api-key-settings">
-      <h2>API keys</h2>
-      <p>Create a key for this mailbox. A mail tool or an agent uses it instead of the mailbox password. The key is shown once and can do what this address can do.</p>
-      <label>
-        <span>API key name</span>
-        <input aria-label="API key name" value={description} maxLength={200} placeholder="Laptop mail client" onChange={(event) => setDescription(event.target.value)} />
-      </label>
-      <div className="signature-actions">
-        <small>Give each key a name you will recognize later.</small>
-        <button className="primary-button" disabled={creating} onClick={() => void generate()}><KeyRound size={16} />{creating ? "Creating…" : "Generate API key"}</button>
-      </div>
+    <section className="api-key-settings" id={mcp ? "api-keys" : undefined}>
+      <h2>{legacy ? "Older mail keys" : "API keys"}</h2>
+      {mcp ? <>
+        <p>An AI agent with a key can read and send email and change calendar events for <strong>{username}</strong>. <a href="/agents" target="_blank" rel="noopener">AI agent setup guide</a></p>
+        <p>MCP server <code>{window.location.origin}/mcp</code></p>
+      </> : legacy ? <p>These keys still work with existing mail tools. To connect an AI agent through MCP, generate a key under API keys.</p> :
+        <p>Create a key for this mailbox. A mail tool or an agent uses it instead of the mailbox password. The key is shown once and can do what this address can do.</p>}
+      {locked && <p role="status">Your domain administrator has locked API access. Ask them to unlock it to create a key.</p>}
+      {!legacy && !locked && !loadError && !(mcp && (loading || revealed)) && <>
+        <label>
+          <span>API key name</span>
+          <input aria-label="API key name" value={description} maxLength={200} placeholder={mcp ? "Calendar assistant" : "Laptop mail client"} onChange={(event) => setDescription(event.target.value)} />
+        </label>
+        <div className="signature-actions">
+          <small>{mcp ? "Use a separate key for each agent." : "Give each key a name you will recognize later."}</small>
+          <button className="primary-button" disabled={creating || !!revokingId || (mcp && !description.trim())} onClick={() => void generate()}><KeyRound size={16} />{creating ? "Creating…" : "Generate API key"}</button>
+        </div>
+      </>}
       {revealed && (
         <div className="api-key-secret">
           <p>Copy the key for {revealed.description}. {config?.appName ?? "Mail"} will not show it again.</p>
@@ -239,7 +246,10 @@ function ApiKeySettings() {
           </div>
         </div>
       )}
-      {loading ? <p>Loading API keys…</p> : keys.length === 0 ? <p>No API keys yet.</p> : (
+      {loading ? <p role="status">Loading API keys…</p> : loadError ? <div className="signature-actions">
+        <small role="alert">{loadError}</small>
+        <button className="secondary-button" onClick={() => void reload()}>Try again</button>
+      </div> : keys.length === 0 ? !locked && <p>No API keys yet.</p> : (
         <ul className="api-key-list">
           {keys.map((key) => {
             const created = formatWhen(key.createdAt);
@@ -250,7 +260,8 @@ function ApiKeySettings() {
                   <b>{key.description}</b>
                   <small>{created ? `Created ${created}` : "Created"}{expires ? ` · Expires ${expires}` : ""}</small>
                 </div>
-                <button className="danger-button" disabled={revokingId === key.id} onClick={() => void revoke(key)}><Trash2 size={16} />{revokingId === key.id ? "Revoking…" : `Revoke ${key.description}`}</button>
+                {key.creator === "admin" ? <small>Managed by your domain administrator</small> :
+                  <button className="danger-button" aria-label={`Revoke ${key.description}`} disabled={creating || !!revokingId} onClick={() => void revoke(key)}><Trash2 size={16} />{revokingId === key.id ? "Revoking…" : hostedWebmail ? "Revoke" : `Revoke ${key.description}`}</button>}
               </li>
             );
           })}

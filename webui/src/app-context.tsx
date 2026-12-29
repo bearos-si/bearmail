@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { linkedMailboxAddress, loadRuntimeConfig } from "./config";
+import { hostedWebmail, linkedMailboxAddress, loadRuntimeConfig } from "./config";
 import { BasicAuthProvider, BearerAuthProvider, JmapClient, JmapError, discoverSession } from "./jmap/client";
 import { getCalendars, getParticipantIdentities } from "./jmap/calendar";
 import { getIdentities, getMailboxes } from "./jmap/mail";
@@ -141,7 +141,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const auth = new BasicAuthProvider(name.trim(), password);
       const discovered = await discoverSession(server, auth);
       const nextClient = new JmapClient(discovered.session, auth);
-      const username = discovered.session.username || name.trim();
+      const username = hostedWebmail ? name.trim() : discovered.session.username || name.trim();
       await applySession(nextClient, discovered.origin, username);
       saveStoredAuth({ type: "basic", server: discovered.origin, username, password });
     } catch (error) {
@@ -187,7 +187,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const auth = new BasicAuthProvider(stored.username, stored.password);
           const server = config.allowCustomServers ? stored.server : config.defaultServerUrl || stored.server;
           const discovered = await discoverSession(server, auth);
-          await applySession(new JmapClient(discovered.session, auth), discovered.origin, discovered.session.username || stored.username);
+          await applySession(new JmapClient(discovered.session, auth), discovered.origin, hostedWebmail ? stored.username : discovered.session.username || stored.username);
           return;
         }
         let accessToken = stored.accessToken;
